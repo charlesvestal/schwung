@@ -2901,6 +2901,22 @@
       "default_branch": "master",
       "asset_name": "vial-module.tar.gz",
       "min_host_version": "1.7.3"
+    },
+    {
+      "id": "live-chopper",
+      "name": "LiveChopper",
+      "description": "Chop samples by ear, fine tune, and export to native drum rack/WAVs. Inspired by SP-404/MPC Sample/Ableton Live Simpler sample chopping workflows.",
+      "author": "iankamm",
+      "component_type": "tool",
+      "subcategory": "sampling-editing",
+      "tags": [
+        "drums",
+        "sample-based"
+      ],
+      "github_repo": "iankamm/livechopper-schwung",
+      "default_branch": "main",
+      "asset_name": "live-chopper-module.tar.gz",
+      "min_host_version": "1.7.3"
     }
   ]
 }
