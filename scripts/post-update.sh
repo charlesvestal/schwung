@@ -31,12 +31,14 @@ chmod u+s "$BASE/schwung-shim.so" 2>/dev/null
 # BEFORE schwung-heal below: heal mirrors shim-entrypoint.sh over /opt/move/Move,
 # so after a stock firmware update (which rewrites /opt/move and leaves no
 # MoveOriginal) a heal-first order lost the stock binary and then saved the
-# entrypoint script as MoveOriginal. Never save the entrypoint as the original.
-# Effective only as root (legacy store path / ssh); as ableton the mv fails and
-# heal refuses the entrypoint mirror until install.sh has run.
+# entrypoint script as MoveOriginal. Only an ELF is ever saved as the original:
+# every entrypoint version is a shell script, so comparing against the CURRENT
+# one would let an older entrypoint through. (busybox has no `head -c`; dd it.)
+# Effective only as root (legacy store path / ssh); as ableton the mv fails
+# (silenced) and heal refuses the entrypoint mirror until install.sh has run.
 if [ ! -f /opt/move/MoveOriginal ] && [ -f /opt/move/Move ] && \
-   ! cmp -s /opt/move/Move "$BASE/shim-entrypoint.sh"; then
-    mv /opt/move/Move /opt/move/MoveOriginal
+   [ "$(dd if=/opt/move/Move bs=4 count=1 2>/dev/null)" = "$(printf '\177ELF')" ]; then
+    mv /opt/move/Move /opt/move/MoveOriginal 2>/dev/null
 fi
 
 # --- Privileged mirror (web-installer path) ---
