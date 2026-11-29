@@ -2917,6 +2917,19 @@
       "default_branch": "main",
       "asset_name": "live-chopper-module.tar.gz",
       "min_host_version": "1.7.3"
+    },
+    {
+      "id": "zikzik",
+      "name": "Zikzik",
+      "description": "Physical-modeling sound-design instrument: two coupled resonators per voice, 8 objects (string, beam, plate, membrane, tube, block, bar, bowl) x a continuous material control (rubber to metal), distortion, reverb, poly aftertouch, 30 presets and randomizers",
+      "author": "filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "physical-modeling",
+      "tags": ["polyphonic"],
+      "github_repo": "filliformes/zikzik-move",
+      "default_branch": "master",
+      "asset_name": "zikzik-module.tar.gz",
+      "min_host_version": "1.0.0"
     }
   ]
 }
