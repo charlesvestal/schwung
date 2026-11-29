@@ -33,10 +33,11 @@ else
 fi
 saved="$(awk '/^static int stock_binary_saved/,/^}/' "$SRC")"
 if printf '%s\n' "$saved" | grep -q '/opt/move/MoveOriginal' \
-   && printf '%s\n' "$saved" | grep -q 'shim-entrypoint.sh'; then
-    note "stock_binary_saved() checks MoveOriginal exists and is not the entrypoint"
+   && printf '%s\n' "$saved" | grep -q '0x7f' \
+   && ! printf '%s\n' "$saved" | grep -q 'shim-entrypoint.sh'; then
+    note "stock_binary_saved() checks MoveOriginal is an ELF, not 'differs from the current entrypoint'"
 else
-    bad "stock_binary_saved() must check MoveOriginal and compare it to the entrypoint"
+    bad "stock_binary_saved() must test MoveOriginal for the ELF magic (an older entrypoint differs from the current one)"
 fi
 
 # --- 2. post-update.sh saves the stock binary before heal runs -----------------
@@ -57,9 +58,9 @@ block="$(awk '/^# --- Save the stock Move binary/,/^fi$/' "$POST" | sed "s#/opt/
 mkdir -p "$tmp/opt" "$tmp/base"
 printf '#!/usr/bin/env bash\n# entrypoint\n' > "$tmp/base/shim-entrypoint.sh"
 
-printf 'STOCK-ELF' > "$tmp/opt/Move"
+printf '\177ELF-STOCK' > "$tmp/opt/Move"
 BASE="$tmp/base" bash -c "$block"
-if [ "$(cat "$tmp/opt/MoveOriginal" 2>/dev/null)" = "STOCK-ELF" ]; then
+if [ "$(cat "$tmp/opt/MoveOriginal" 2>/dev/null)" = "$(printf '\177ELF-STOCK')" ]; then
     note "after a stock update, the stock binary is saved as MoveOriginal"
 else
     bad "after a stock update, MoveOriginal is not the stock binary"
@@ -72,6 +73,17 @@ if [ ! -e "$tmp/opt/MoveOriginal" ]; then
     note "an entrypoint at /opt/move/Move is never saved as MoveOriginal"
 else
     bad "the entrypoint script was saved as MoveOriginal"
+fi
+
+# An OLDER entrypoint differs byte-wise from the current one; it is still a
+# script, and must not be saved as the original either.
+rm -f "$tmp/opt/MoveOriginal"
+printf '#!/bin/sh\n# an older entrypoint\nexec /opt/move/MoveOriginal\n' > "$tmp/opt/Move"
+BASE="$tmp/base" bash -c "$block"
+if [ ! -e "$tmp/opt/MoveOriginal" ]; then
+    note "an OLDER entrypoint at /opt/move/Move is not saved as MoveOriginal either"
+else
+    bad "an older entrypoint script was saved as MoveOriginal"
 fi
 
 exit $fail

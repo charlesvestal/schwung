@@ -202,13 +202,20 @@ static int needs_copy(const char *src, const char *dst) {
     return contents_differ(src, dst);             /* same size → verify bytes */
 }
 
-/* Is the stock Move binary saved as /opt/move/MoveOriginal? It must exist and
- * must not be the entrypoint script itself (what a mirror-before-backup leaves). */
+/* Is the stock Move binary saved as /opt/move/MoveOriginal? It must be a
+ * regular file that starts with the ELF magic. Comparing against the CURRENT
+ * shim-entrypoint.sh (the first form of this check) let an OLDER entrypoint
+ * script pass as stock; every entrypoint version is a shell script, and the
+ * stock binary is always an ELF, so the magic answers the actual question. */
 static int stock_binary_saved(void) {
     struct stat st;
     if (stat("/opt/move/MoveOriginal", &st) < 0 || !S_ISREG(st.st_mode)) return 0;
-    return needs_copy("/data/UserData/schwung/shim-entrypoint.sh",
-                      "/opt/move/MoveOriginal");
+    int fd = open("/opt/move/MoveOriginal", O_RDONLY);
+    if (fd < 0) return 0;
+    unsigned char m[4];
+    ssize_t n = read(fd, m, sizeof(m));
+    close(fd);
+    return n == 4 && m[0] == 0x7f && m[1] == 'E' && m[2] == 'L' && m[3] == 'F';
 }
 
 /* Install one tool's staged helper, working entirely through a descriptor for
