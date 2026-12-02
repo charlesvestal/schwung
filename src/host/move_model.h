@@ -101,6 +101,10 @@ typedef struct {
     int      step_resolution; /* live.Song.mStepEditorResolution, raw enum */
     double   step_beats;      /* one step button, in beats (1/16 = 0.25); 0 = unknown */
     uint8_t  step_triplet;    /* triplet grid: 12 steps per page, every 4th button dead */
+    /* MOVE EDITS NOTE PROBABILITY ITSELF (hold a step, click the wheel,
+     * Chance): 2.2+, or 2.1.5-2.1.10b1 with its hidden flag turned on.
+     * Decided once per boot from the firmware image -- native_chance.h. */
+    uint8_t  native_chance;
     int      selected_track; /* 0..3, or -1 */
     /* MASTER VOLUME -- the volume knob: Song.mOutputMixerDevice's
      * OutputMixerParameters.mVolume, in dB, -70 (the knob's bottom) .. 0.

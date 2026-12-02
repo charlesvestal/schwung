@@ -65,6 +65,45 @@ static inline void sc_name(int idx, char *buf, size_t n)
     else snprintf(buf, n, "%d%%", sc_percent(idx));
 }
 
+/* The next condition for a jog of `dir` detents (a fast spin is several).
+ *
+ * Without native chance this is the whole list, clamped at both ends.
+ *
+ * WITH it -- Move 2.2+ rolls a note's percentage itself (hold a step, click
+ * the wheel, Chance) -- a Schwung percentage on the same note would be a
+ * SECOND roll compounding Move's: 50% and 50% plays a quarter of the time, and
+ * Move's own instrument would hear only the first. So the walk offers Always
+ * plus the A:B rungs, the conditions Move has no equivalent of. A percentage
+ * stored before the firmware had native chance still plays and still shows;
+ * the jog moves off it to the nearest rung in its direction, and it cannot be
+ * set again. Measured 2026-12-01 on 2.2.0b1: a note Move rolls out never
+ * reaches the slot, so Move's percentage and an A:B here compose cleanly. */
+static inline int sc_step(int cur, int dir, int native)
+{
+    const int count = sc_count();
+    if (!native) {
+        int n = cur + dir;
+        if (n < 0) n = 0;
+        if (n > count - 1) n = count - 1;
+        return n;
+    }
+    const int first_ab = SC_N_PERCENT + 1;
+    const int n_ab = count - first_ab;          /* positions 1..n_ab */
+    int pos;
+    if (!sc_valid(cur) || cur == SC_ALWAYS) {
+        pos = dir;
+    } else if (cur < first_ab) {
+        /* A legacy percentage sits between Always and the first A:B rung. */
+        if (dir <= 0) return SC_ALWAYS;
+        pos = dir;
+    } else {
+        pos = cur - first_ab + 1 + dir;
+    }
+    if (pos < 0) pos = 0;
+    if (pos > n_ab) pos = n_ab;
+    return pos == 0 ? SC_ALWAYS : first_ab + pos - 1;
+}
+
 /* Does a note under condition `idx` play on loop pass `pass`, given a uniform
  * 32-bit random number? A percentage rolls against the FULL 32-bit range; a
  * ratio ignores `rnd`. An unknown pass (< 0) plays -- a note is never dropped

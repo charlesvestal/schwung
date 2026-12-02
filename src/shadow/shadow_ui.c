@@ -898,6 +898,10 @@ static JSValue js_shadow_get_step_menu(JSContext *ctx, JSValueConst this_val, in
     for (int i = 0; i < 16; i++)
         JS_SetPropertyUint32(ctx, pg, (uint32_t)i, JS_NewInt32(ctx, shadow_control->step_menu_page[i]));
     JS_SetPropertyStr(ctx, o, "page", pg);
+    JSValue pr = JS_NewArray(ctx);
+    for (int i = 0; i < 16; i++)
+        JS_SetPropertyUint32(ctx, pr, (uint32_t)i, JS_NewInt32(ctx, shadow_control->step_menu_prob[i]));
+    JS_SetPropertyStr(ctx, o, "prob", pr);
     return o;
 }
 
