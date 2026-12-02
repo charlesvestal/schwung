@@ -929,6 +929,10 @@ layout, and the shape-edit verbs. Read it before touching `modules/chain/dsp/`.
   **Chance only reaches Schwung's instruments**: the gate is in `v2_on_midi`,
   after Move has already played the note. Matched by pitch + phase, so the
   shim relocates/prunes entries as Move's notes are edited on the shown page.
+  **On Move 2.2+ Move rolls the percentage itself** and a note it drops never
+  reaches the slot, so the walk is Always + A:B only and the bars show Move's
+  %. Detected by `native_chance.h` -- never by the note format, because 2.1.1
+  has `hasProbability()` and no Chance UI (`docs/CHAIN.md`).
 
 ### The knob grid / param pages — `docs/PARAM_PAGES.md`
 

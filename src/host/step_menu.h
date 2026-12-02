@@ -276,6 +276,10 @@ typedef struct {
     uint8_t pitch;
     double  cap;      /* the longest Move will make it, quarters: up to the
                        * next note of the same pitch, or the clip end */
+    float   prob;     /* MOVE'S own probability, 0..1: what its Chance rolls
+                       * (1 = always, and on a firmware without it). LAST, so
+                       * the tests' positional { id, start, dur, vel, pitch,
+                       * cap } initializers keep their meaning. */
 } sm_note_t;
 
 /* A note's length cap as Move applies it (measured: a kick stopped at the

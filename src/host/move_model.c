@@ -170,6 +170,7 @@ int mm_detect_note_layout(const uint8_t *raw, size_t len)
 #if defined(__linux__) && !defined(MOVE_MODEL_PURE_ONLY)
 #include <elf.h>
 #include "unified_log.h"
+#include "native_chance.h"
 #endif
 
 /* ====================================================================== */
@@ -735,6 +736,25 @@ static uint64_t find_word_in_image(uint64_t val, uint64_t from)
     return hit;
 }
 
+/* Is this exact BYTE pattern anywhere in MoveOriginal's readable image? A
+ * binary constant, not a string: no NUL boundary is asked of it. */
+static int find_bytes_in_image(const void *pat, size_t L)
+{
+    const size_t CH = 1 << 20;
+    char *buf = malloc(CH + L);
+    int hit = 0;
+    if (!buf) return 0;
+    for (int g = 0; g < g_nseg && !hit; g++) {
+        for (uint64_t s = g_seg[g].lo; s < g_seg[g].hi && !hit; s += CH) {
+            size_t n = (g_seg[g].hi - s < CH + L) ? (size_t)(g_seg[g].hi - s) : CH + L;
+            if (RD(s, buf, n)) continue;
+            if (memmem(buf, n, pat, L)) hit = 1;
+        }
+    }
+    free(buf);
+    return hit;
+}
+
 static uint64_t find_string_in_image(const char *str)
 {
     size_t L = strlen(str) + 1;
@@ -793,6 +813,9 @@ static uint64_t g_song;
 static int g_clock_pinned;
 /* Which note-record layout this firmware writes (MM_NOTES_FMT_*), from resolve. */
 static int g_note_format = MM_NOTES_FMT_210;
+/* native_chance.h: -1 until decided. Decided ONCE -- resolve_all retries
+ * forever on a failing boot, and each decision scans the whole image. */
+static int g_native_chance = -1;
 
 static int song_ok(uint64_t s)
 {
@@ -900,6 +923,27 @@ static int resolve_all(void)
      * same string search the class registry uses. */
     g_note_format = find_string_in_image("hasProbability()") ? MM_NOTES_FMT_PROB : MM_NOTES_FMT_210;
     RSTATUS("notes: %s layout", g_note_format == MM_NOTES_FMT_PROB ? "2.1.1+ (probability)" : "2.1.0");
+    /* Does Move edit note probability itself? native_chance.h says why it
+     * takes three facts, and why the note format above is not one of them. */
+    if (g_native_chance < 0) {
+        const int ui = find_string_in_image(NC_UI_SOURCE) != 0;
+        const int gate = find_bytes_in_image(NC_GATE_HALF1, sizeof NC_GATE_HALF1) &&
+                         find_bytes_in_image(NC_GATE_HALF2, sizeof NC_GATE_HALF2);
+        int flag = 0;
+        if (ui && gate) {
+            char fl[4096];
+            FILE *ff = fopen(NC_FLAGS_PATH, "r");
+            if (ff) {
+                const size_t n = fread(fl, 1, sizeof fl - 1, ff);
+                fl[n] = 0;
+                fclose(ff);
+                flag = nc_flag_true(fl, NC_FLAG_NAME);
+            }
+        }
+        g_native_chance = nc_decide(ui, gate, flag);
+        RSTATUS("chance: %s (ui=%d gate=%d flag=%d)",
+                g_native_chance ? "Move's own, Schwung offers A:B" : "Schwung's % and A:B", ui, gate, flag);
+    }
     if (resolve_classes()) {
         uint64_t anon = 0;
         for (int r = 1; r < g_nsearch; r++) anon += g_search[r].hi - g_search[r].lo;
@@ -1169,6 +1213,7 @@ static void derive(move_model_t *m)
     int r = m->step_resolution;
     m->step_beats = (r >= 0 && r < RES_MAX) ? g_res_beats[r] : 0.0;   /* 0 = unknown */
     m->step_triplet = (r >= 0 && r < RES_MAX) ? g_res_triplet[r] : 0;
+    m->native_chance = (uint8_t)(g_native_chance > 0);
 }
 
 /* The full walk. Records the plan when g_rec == m. */

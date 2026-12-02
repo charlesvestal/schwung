@@ -73,6 +73,48 @@ if (fieldValue({ field: 1, cond: 0, lenC: 200, lenMaxC: 1600 }) !== '2.0-16.0') 
 if (fieldValue({ field: 1, cond: 0, lenC: 120, lenMaxC: 120 }) !== '1.2') fail('single length');
 if (fieldValue({ field: 2, cond: 0, vel: 90, velMax: 127 }) !== '90-127') fail('velocity range');
 if (fieldValue({ field: 2, cond: 0, vel: 100 }) !== '100') fail('single velocity (no max field: an older shim)');
+/* ---- NATIVE CHANCE: Move rolls percentages itself (SM_FLAG_NATIVE_CHANCE) ----
+ * The value line is Schwung's condition plus Move's % when Move rolls one; the
+ * bars take their height from Move's %. Older firmware must not change. */
+const NAT = 4;
+const fv = (cond, p) => fieldValue({ field: 0, step: 0, cond, flags: NAT, prob: [p] });
+if (fv(0, 100) !== 'Always') fail('native, no condition: ' + fv(0, 100));
+if (fv(0, 255) !== 'Always') fail('native, no Move % known: ' + fv(0, 255));
+if (fv(0, 50) !== 'Move 50%') fail('native, Move %: ' + fv(0, 50));
+if (fv(22, 100) !== '1:2') fail('native A:B: ' + fv(22, 100));
+if (fv(22, 50) !== '1:2, Move 50%') fail('native A:B plus Move %: ' + fv(22, 50));
+if (fv(11, 100) !== 'Schwung 50%') fail('a stored Schwung % is named as such: ' + fv(11, 100));
+if (fieldValue({ field: 0, step: 0, cond: 0, flags: 0, prob: [50] }) !== '100%') fail('older firmware must ignore Move %');
+const pageN = [0, 0, 22, 11, 254, 254, 254, 254, 254, 254, 254, 254, 254, 254, 254, 254];
+const probN = [50, 100, 50, 100, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255];
+const barHeights = (flags) => {
+  const f = createFramebuffer(); const cc = drawContext(f);
+  const gg = drawStepMenuCard(cc, { field: 0, step: 1, cond: 0, page: pageN, prob: probN, flags });
+  const P = (x, y) => f.pixels[y * 128 + x];
+  /* bar 1 is a full 14px bar in both modes: the reference column */
+  let ref = -1, top = -1, bot = -1;
+  for (let x = gg.x + 3; x < gg.x + gg.w - 3 && ref < 0; x++) {
+    let run = 0, st = -1;
+    for (let y = gg.y + 23; y < gg.y + gg.h - 3; y++) { if (P(x, y)) { if (!run) st = y; run++; if (run >= 14) { ref = x; top = st; bot = y; break; } } else run = 0; }
+  }
+  if (ref < 0) fail('no full bar found (flags ' + flags + ')');
+  /* the first full bar may be bar 0 (older firmware: 100%) or bar 1 (native) */
+  return { ref, top, bot, P };
+};
+{ /* native: bar 0 = Move 50% -> 7px; bar 1 = 14px; bar 2 = A:B hollow; bar 3 = stored 50% -> 7px */
+  const { ref, top, bot, P } = barHeights(NAT);
+  const h = (k) => { let n = 0; for (let y = top; y <= bot; y++) if (P(ref + (k - 1) * pitch + 2, y)) n++; return n; };
+  if (h(0) !== 7) fail('native: Move 50% bar is ' + h(0) + 'px (want 7)');
+  if (h(1) !== 14) fail('native: Move 100% bar is ' + h(1) + 'px');
+  let mid = 0; for (let y = top + 1; y < bot; y++) if (P(ref + pitch + 2, y)) mid++;
+  if (mid !== 0) fail('native: A:B bar is not hollow');
+  if (h(3) !== 7) fail('native: stored 50% bar is ' + h(3) + 'px (want 7)');
+}
+{ /* older firmware: Move's % is ignored, bar 0 is a full 100% bar */
+  const { ref, top, bot, P } = barHeights(0);
+  let n = 0; for (let y = top; y <= bot; y++) if (P(ref + 2, y)) n++;
+  if (n !== 14) fail('older firmware: a 100% step drew ' + n + 'px');
+}
 console.log('PASS: card draws the page');
 " || exit 1
 

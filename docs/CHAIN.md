@@ -1509,6 +1509,25 @@ Design and measurements: `docs/plans/2026-09-30-step-menu-design.md`.
   dropped ECHO would leave that count up and a later real note-off would be
   taken for an echo. Rolled after it, a dropped note never reaches the MIDI
   FX, so neither the synth nor Move's injected copy plays it.
+- **MOVE'S OWN CHANCE (2.2+) TAKES THE PERCENTAGES.** Move now rolls a note's
+  probability itself (hold a step, click the wheel, Chance), and a note it rolls
+  out never reaches the slot -- measured 2026-12-01 on 2.2.0b1: a step set to
+  0% was missing from every pass of `chance:diag` while its neighbours played,
+  and came back at 100%. A Schwung percentage on the same note would be a
+  second roll compounding Move's (50% and 50% plays a quarter of the time, and
+  Move's own instrument hears only the first). So with native chance the jog
+  walks **Always and the A:B rungs only** (`sc_step` in `step_chance.h`), the
+  bars take their height from **Move's %** (`step_menu_prob`, read off each
+  note's `probability`), and the value line reads `1:2, Move 50%`. A
+  percentage stored before the update still plays and still shows, named
+  `Schwung 50%`; the jog moves off it and cannot set it again. **The detection
+  is `native_chance.h`, never the note format**: 2.1.1 already stores a
+  probability in every note (`hasProbability()`) and has NO Chance UI. It takes
+  three facts from the image at boot: the UI's own source path, the absence of
+  the hidden flag that gated it (`enableNoteProbabilityEditing`, recovered from
+  its salted hash; compiled into 2.1.5-2.1.10b1, removed in 2.2), or that flag
+  set true in `FeatureFlags.json`. The verdict is one line in
+  `move_model_status.txt` (`chance: ...`).
 - **Length and Velocity are ACCELERATED.** Move honours a relative jog
   value's magnitude (one +5 moved a note 0.5 step, measured), so a fast turn
   is rewritten in place into a bigger detent: x3 / x8 / x16 under 90 / 50 /

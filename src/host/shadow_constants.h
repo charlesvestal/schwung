@@ -847,6 +847,11 @@ typedef struct shadow_control_t {
      * step_menu_len_c / step_menu_vel are the minimum, these the maximum. */
     volatile uint8_t step_menu_vel_max;
     volatile uint16_t step_menu_len_max_c;
+    /* MOVE'S OWN probability per page cell, 0..100, or SM_PROB_NONE where
+     * the cell has no note. Drawn only with SM_FLAG_NATIVE_CHANCE: it is
+     * what the bars show once Move rolls percentages itself.
+     * APPENDED, for the reason stated on pad_observe. */
+    volatile uint8_t step_menu_prob[16];
 } shadow_control_t;
 
 #define SM_CELL_EMPTY 255
@@ -856,6 +861,10 @@ typedef struct shadow_control_t {
  * instead of taking a jog that silently does nothing. */
 #define SM_FLAG_NO_SYNTH 0x01
 #define SM_FLAG_UNREADABLE 0x02   /* the clip's notes are in a format we cannot read */
+/* Move rolls note percentages itself (native_chance.h): the card shows Move's
+   %, and the jog offers only Always and the A:B conditions (sc_step). */
+#define SM_FLAG_NATIVE_CHANCE 0x04
+#define SM_PROB_NONE 255
 
 
 /* Values for shadow_control_t.speaker_eq_mode. */

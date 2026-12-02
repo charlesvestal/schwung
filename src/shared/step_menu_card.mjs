@@ -20,6 +20,14 @@
  * bar (100%). A step with no note is a single baseline pixel; a button that is
  * no step at all (a triplet grid's dead fourth, or past the clip) is blank.
  *
+ * MOVE'S OWN CHANCE (2.2+, SM_FLAG_NATIVE_CHANCE): Move rolls a note's
+ * percentage itself and a note it rolls out never reaches the slot, so the
+ * bars take their height from MOVE'S % and the value line shows Schwung's
+ * condition (Always or A:B -- the jog offers nothing else, sc_step) with
+ * Move's % beside it. A percentage stored before the firmware had native
+ * chance still plays; it is named "Schwung 50%" so it is not mistaken for
+ * Move's, and its bar is the two rolls compounded.
+ *
  * Pure: takes a draw context, like the rest of the card family, so the
  * harness can render it and a test can read its pixels.
  */
@@ -35,6 +43,20 @@ export const SM_FIELD_NAMES = ["Chance", "Length", "Velocity"];
 export const SM_FLAG_NO_SYNTH = 0x01;
 /* The clip's notes did not decode (SM_FLAG_UNREADABLE) -- never "No note". */
 export const SM_FLAG_UNREADABLE = 0x02;
+/* Move rolls note percentages itself (SM_FLAG_NATIVE_CHANCE). */
+export const SM_FLAG_NATIVE_CHANCE = 0x04;
+/* A page cell with no note has no Move probability. */
+export const SM_PROB_NONE = 255;
+
+export function nativeChance(state) {
+    return !!(state.flags & SM_FLAG_NATIVE_CHANCE);
+}
+
+/* Move's own probability for a page cell, 0..100; unknown reads as 100. */
+export function moveProb(state, cell) {
+    const p = state.prob ? state.prob[cell] : SM_PROB_NONE;
+    return (p >= 0 && p <= 100) ? p : 100;
+}
 
 /* Chance on a track with no Schwung synth does nothing -- it gates notes into
  * Schwung's instrument, never Move's -- so the card SAYS so rather than
@@ -85,7 +107,13 @@ export function fieldValue(state) {
         const hi = state.velMax || state.vel;
         return hi !== state.vel ? state.vel + "-" + hi : String(state.vel);
     }
-    return condName(state.cond);
+    if (!nativeChance(state)) return condName(state.cond);
+    const ci = condInfo(state.cond);
+    if (state.cond > 0 && !ci.b) return "Schwung " + ci.percent + "%";
+    const mp = moveProb(state, state.step);
+    const move = mp < 100 ? "Move " + mp + "%" : "";
+    if (ci.b) return move ? `${ci.a}:${ci.b}, ${move}` : `${ci.a}:${ci.b}`;
+    return move || "Always";
 }
 
 const BAR_W = 6;
@@ -145,7 +173,10 @@ export function drawStepMenuCard(ctx, state) {
             c.fillRect(bx, cy, 1, BAR_H, 1);
             c.fillRect(bx + BAR_W - 1, cy, 1, BAR_H, 1);
         } else {
-            const bh = Math.max(1, Math.round(BAR_H * ci.percent / 100));
+            /* Native: Move's % is the roll that matters; a stored Schwung %
+             * still compounds with it. */
+            const pct = nativeChance(state) ? ci.percent * moveProb(state, b) / 100 : ci.percent;
+            const bh = Math.max(1, Math.round(BAR_H * pct / 100));
             c.fillRect(bx, base - bh + 1, BAR_W, bh, 1);
         }
     }

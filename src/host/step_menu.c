@@ -45,6 +45,7 @@ typedef struct {
     int      truncated;       /* more notes in the window than SM_PAGE_MAX */
     int      unreadable;      /* invalid BECAUSE the clip's notes did not decode */
     int      drum_rack;       /* the track's instrument: 1 Drum Rack, 0 not, -1 unknown */
+    int      native_chance;   /* Move rolls percentages itself (move_model_t) */
     double   lo, hi;          /* the window the notes were taken from */
     sm_note_t notes[SM_PAGE_MAX];
 } sm_page_t;
@@ -65,6 +66,8 @@ void step_menu_publish_page(const move_model_t *m, const mm_note_t *notes, int n
      * cannot read showed "No note" on every step (2.1.1), which reads as a
      * usage problem rather than as a bug to report. */
     w.unreadable = m && m->valid && ref && ref->unreadable && ref->track == m->selected_track;
+    /* Outside the validity test: the card needs it even with no page. */
+    w.native_chance = m && m->native_chance;
     if (m && m->valid && ref && ref->valid && n >= 0 && notes &&
         ref->track >= 0 && ref->track < MM_TRACKS && ref->slot >= 0 && ref->slot < MM_SLOTS &&
         m->step_beats > 0.0) {
@@ -90,6 +93,7 @@ void step_menu_publish_page(const move_model_t *m, const mm_note_t *notes, int n
                 o->dur = notes[i].dur;
                 o->vel = notes[i].vel;
                 o->pitch = (uint8_t)(notes[i].pitch & 0x7F);
+                o->prob = notes[i].probability;
                 /* Move's length cap, from the WHOLE clip: the next note of the
                  * same pitch may be pages away. */
                 double lim = w.clip_len;
@@ -226,7 +230,7 @@ static void apply_chance(int dir)
     const int k = button_notes(&g_pg, g_sm.step, idx, 16, scope_voice(&g_pg));
     if (k <= 0) return;
     const int cur = note_cond(inst, g_pg.row, g_pg.notes[idx[0]].id);
-    const int nxt = sm_step_cond(cur, dir, sc_count());
+    const int nxt = sc_step(cur, dir, g_pg.native_chance);
     if (nxt == cur) return;
     char val[16 * 48 + 64];
     /* The step's own position is the trig's group: its notes roll together. */
@@ -360,7 +364,8 @@ void step_menu_frame(shadow_control_t *ctl, uint32_t held_mask, int eligible)
     ctl->step_menu_step = g_sm.step;
     ctl->step_menu_track = (uint8_t)(g_pg.valid ? g_pg.track : 0);
     ctl->step_menu_flags = ((g_pg.valid && !slot_has_synth(g_pg.track)) ? SM_FLAG_NO_SYNTH : 0) |
-                           (g_pg.unreadable ? SM_FLAG_UNREADABLE : 0);
+                           (g_pg.unreadable ? SM_FLAG_UNREADABLE : 0) |
+                           (g_pg.native_chance ? SM_FLAG_NATIVE_CHANCE : 0);
     ctl->step_menu_cond = SM_CELL_EMPTY;
     ctl->step_menu_vel = 0;
     ctl->step_menu_len_c = 0;
@@ -373,12 +378,23 @@ void step_menu_frame(shadow_control_t *ctl, uint32_t held_mask, int eligible)
                                                         g_pg.triplet, g_pg.clip_len,
                                                         &ph) != STEP_PLOCK_OK) {
             ctl->step_menu_page[b] = SM_CELL_OFF;
+            ctl->step_menu_prob[b] = SM_PROB_NONE;
             continue;
         }
         const int k = button_notes(&g_pg, b, idx, 16, voice);
-        if (k <= 0) { ctl->step_menu_page[b] = SM_CELL_EMPTY; continue; }
+        if (k <= 0) {
+            ctl->step_menu_page[b] = SM_CELL_EMPTY;
+            ctl->step_menu_prob[b] = SM_PROB_NONE;
+            continue;
+        }
         const int c = note_cond(inst, g_pg.row, g_pg.notes[idx[0]].id);
         ctl->step_menu_page[b] = (uint8_t)c;
+        {
+            /* The same note the condition is read from: a chord's first,
+             * or the selected drum voice's. */
+            const float pr = g_pg.notes[idx[0]].prob;
+            ctl->step_menu_prob[b] = (pr >= 0.0f && pr <= 1.0f) ? (uint8_t)(pr * 100.0f + 0.5f) : 100;
+        }
         if (b == g_sm.step && g_sm.field != SM_FIELD_CHANCE &&
             (!g_sm.bound_known || sm_now_ms() - g_sm.jog_ms > 150)) {
             /* Re-seed only while the jog RESTS: mid-spin the model lags the

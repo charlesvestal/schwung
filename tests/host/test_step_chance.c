@@ -123,6 +123,55 @@ int main(void) {
     /* unlooped plays once: always the first pass */
     assert(sc_clip_pass(0, 0, 4, 0, 0.0, 3.0) == 0);
 
+
+    /* ---- the jog walk, with and without Move's own Chance ----------------
+     * Without native chance the walk is the whole list, clamped -- exactly
+     * what sm_step_cond does today, so older firmware sees no change. */
+    assert(sc_step(0, 1, 0) == 1);
+    assert(sc_step(3, 1, 0) == 4);
+    assert(sc_step(0, -1, 0) == 0);
+    assert(sc_step(sc_count() - 1, 1, 0) == sc_count() - 1);
+    assert(sc_step(0, 11, 0) == 11);                       /* a fast spin */
+    /* WITH it (Move 2.2+ rolls a percentage itself), a Schwung percentage
+     * would be a second roll compounding Move's, so the walk is Always plus
+     * the A:B rungs -- the conditions Move has no equivalent of. */
+    const int first_ab = SC_N_PERCENT + 1;
+    assert(sc_ratio(first_ab, NULL, NULL));
+    assert(sc_step(0, 1, 1) == first_ab);                  /* Always -> 1:2 */
+    assert(sc_step(first_ab, -1, 1) == SC_ALWAYS);         /* 1:2 -> Always */
+    assert(sc_step(first_ab, 1, 1) == first_ab + 1);
+    assert(sc_step(0, 5, 1) == first_ab + 4);              /* a fast spin */
+    assert(sc_step(0, -3, 1) == SC_ALWAYS);
+    assert(sc_step(0, 500, 1) == sc_count() - 1);          /* clamps at 8:8 */
+    assert(sc_step(sc_count() - 1, 1, 1) == sc_count() - 1);
+    /* A percentage stored before the firmware had native chance still plays
+     * and still shows; the jog moves off it, never along the ladder. */
+    int pc50 = -1;
+    for (int i = 0; i < sc_count(); i++) if (sc_percent(i) == 50) pc50 = i;
+    assert(pc50 > 0);
+    assert(sc_step(pc50, 1, 1) == first_ab);
+    assert(sc_step(pc50, -1, 1) == SC_ALWAYS);
+    assert(sc_step(pc50, 3, 1) == first_ab + 2);
+    /* Exhaustive: native mode can never LAND on a percentage, from anywhere,
+     * by any spin... */
+    for (int c = 0; c < sc_count(); c++)
+        for (int d = -9; d <= 9; d++) {
+            const int n = sc_step(c, d, 1);
+            assert(sc_valid(n));
+            assert(n == SC_ALWAYS || sc_ratio(n, NULL, NULL));
+        }
+    /* ...and walking up from Always visits every A:B rung, in order, once. */
+    {
+        int seen = 0, c = SC_ALWAYS;
+        for (;;) {
+            const int n = sc_step(c, 1, 1);
+            if (n == c) break;
+            assert(n == (c == SC_ALWAYS ? first_ab : c + 1));
+            c = n; seen++;
+        }
+        assert(seen == sc_count() - first_ab);
+    }
+
     printf("test_step_chance: PASS\n");
     return 0;
 }
