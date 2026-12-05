@@ -2930,6 +2930,19 @@
       "default_branch": "master",
       "asset_name": "zikzik-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "seque",
+      "name": "Seque",
+      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks: Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. Add your own gear's CC names in a devices.json",
+      "author": "jmattchan",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "tags": ["euclidean", "generative", "polyphonic"],
+      "github_repo": "fozziedogg/schwung-seque",
+      "default_branch": "main",
+      "asset_name": "seque-module.tar.gz",
+      "min_host_version": "1.9.4"
     }
   ]
 }
