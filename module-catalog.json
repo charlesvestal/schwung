@@ -2930,6 +2930,20 @@
       "default_branch": "master",
       "asset_name": "zikzik-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "g-midi-player",
+      "name": "G.MIDI Player",
+      "description": "16-part MIDI file player with USB MIDI and internal Move output, per-part mute and solo, instrument and effect controls, tempo adjustment, and A-B looping.",
+      "author": "Gennaro Palma",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "tags": ["needs-assets"],
+      "github_repo": "gennaropalma/G.MIDI-player",
+      "default_branch": "main",
+      "asset_name": "g-midi-player-module.tar.gz",
+      "min_host_version": "1.1.0",
+      "requires": "Add MIDI files using Manage MIDI Files on the module's web page."
     }
   ]
 }
