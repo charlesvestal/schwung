@@ -13,7 +13,7 @@ import {
     MidiNoteOn, MidiCC,
     MoveMainKnob, MoveMainButton, MoveBack, MoveShift,
     MovePlay, MoveRec, MoveDelete, MoveCopy, MoveUndo, MoveLoop,
-    MoveUp, MoveDown, MoveLeft, MoveRight,
+    MoveUp, MoveDown, MoveLeft, MoveRight, MoveMute,
     MoveStep1, MoveStep16,
     Black, White, BrightRed, BrightGreen
 } from '/data/UserData/schwung/shared/constants.mjs';
@@ -95,6 +95,13 @@ let pendingNoteOffs = [];
 /* Shift tracking */
 let shiftHeld = false;
 
+/* Mute + Track, handed to Move. In overtake no cable-0 input reaches Move, so
+ * the Mute button Move keeps lit did nothing here. Track presses are forwarded
+ * only while Mute is down, and each release follows its own press, so Move is
+ * never left with an edge it did not see go down. */
+let muteHeld = false;
+let trackForwarded = {};    /* track CC -> true while its press went to Move */
+
 /* Step button navigation */
 const STEPS_PER_PAGE = 16;
 let stepPage = 0;           /* 0 = entries 0-15, 1 = entries 16-31, etc. */
@@ -110,7 +117,7 @@ const STEP_HOLD_MS = 300;   /* ms before hold opens step params */
 
 /* Pad LED highlighting */
 const LED_RED = BrightRed;
-let padLedSnapshot = {};    /* note -> original color from Move (init time) */
+let padLedSnapshot = {};    /* note -> Move's colour, refreshed by livePadColor() */
 let highlightedNotes = [];  /* currently red-highlighted pad notes */
 let lastHighlightKey = "";  /* change detection */
 let restoreRetryQueue = [];   /* [{note, ttl}, ...] — pads needing repeated restore */
@@ -474,10 +481,17 @@ function drawListView() {
     const loopStr = loopEnabled ? " [L]" : "";
     const titleStr = recFlash ? "Song REC" + loopStr : "Song Mode" + loopStr;
     print(2, 2, titleStr, 1);
+    /* The right side gets only what is left after the title, so a long set
+     * name or a page label can never print over "[L]". Measured against the
+     * wider of the two titles so the name does not jump while REC flashes. */
     const pageLabel = stepPage > 0 ? "P" + (stepPage + 1) + " " : "";
-    const nameStr = pageLabel + (setName || "No Set");
-    const nameW = nameStr.length * 6;
-    print(Math.max(128 - nameW - 2, 60), 2, nameStr, 1);
+    const titleW = ("Song Mode" + loopStr).length * 6;
+    const maxChars = Math.max(0, Math.floor((128 - 2 - (2 + titleW + 6)) / 6));
+    let nameStr = pageLabel + (setName || "No Set");
+    if (nameStr.length > maxChars) {
+        nameStr = maxChars > 1 ? nameStr.substring(0, maxChars - 1) + "." : nameStr.substring(0, maxChars);
+    }
+    if (nameStr.length > 0) print(128 - nameStr.length * 6 - 2, 2, nameStr, 1);
     fill_rect(0, 12, 128, 1, 1);
 
     /* Total items: songEntries + "Play Song" + "Record Song" + "Tail" at end */
@@ -968,6 +982,17 @@ function updatePlayButtonLed() {
     move_midi_internal_send([0x0B, 0xB0, MovePlay, color]);
 }
 
+/* ── Loop LED ─────────────────────────────────────────────────────── */
+
+/* null = never sent, so the first tick states it whichever way it is. */
+let loopLedLit = null;
+
+function updateLoopLed() {
+    if (loopEnabled === loopLedLit) return;
+    loopLedLit = loopEnabled;
+    move_midi_internal_send([0x0B, 0xB0, MoveLoop, loopEnabled ? White : Black]);
+}
+
 /* ── Record LED ───────────────────────────────────────────────────── */
 
 function updateRecordLed() {
@@ -992,6 +1017,25 @@ function stopRecording() {
 }
 
 /* ── Pad LED Highlighting ─────────────────────────────────────────── */
+
+/*
+ * Move's colour for a pad NOW, not when Song Mode opened.
+ *
+ * The restore used to read a snapshot taken at init. Move keeps drawing the
+ * pads while we run (skip_led_clear), and its LED stream is delta-only: it
+ * does not resend a colour it believes is already on the pad. So restoring a
+ * stale colour -- the pre-playback one, or 0 for a pad the snapshot missed --
+ * stuck. During playback that left our old highlights showing over Move's
+ * playing clips; after exit it left pads DARK in Note mode wherever Move's
+ * note-mode colour matched what it thought it had already drawn.
+ *
+ * The shim mirrors Move's last-sent pad colours into SHM every frame, so this
+ * is a memory read, not an IPC round-trip.
+ */
+function livePadColor(note) {
+    snapshotPadLeds();
+    return padLedSnapshot[note] || 0;
+}
 
 function snapshotPadLeds() {
     if (typeof shadow_get_pad_led_snapshot === "function") {
@@ -1028,10 +1072,9 @@ function updatePadHighlights() {
         const newSet = new Set(newHighlights);
         for (const note of highlightedNotes) {
             if (!newSet.has(note)) {
-                const color = padLedSnapshot[note] || 0;
                 const existing = restoreRetryQueue.find(r => r.note === note);
-                if (existing) { existing.ttl = 3; existing.color = color; }
-                else { restoreRetryQueue.push({ note: note, color: color, ttl: 3 }); }
+                if (existing) { existing.ttl = 3; }
+                else { restoreRetryQueue.push({ note: note, ttl: 3 }); }
             }
         }
 
@@ -1043,8 +1086,10 @@ function updatePadHighlights() {
         /* Build combined LED queue: restores first, then highlights.
          * All sends go through the queue — nothing sent immediately. */
         ledRetryQueue = [];
+        /* A restore carries no colour: it is resolved when it is SENT,
+         * a few ticks from now, so Move's repaint in between is not undone. */
         for (const r of restoreRetryQueue) {
-            ledRetryQueue.push([0x09, 0x90, r.note, r.color]);
+            ledRetryQueue.push({ restore: r.note });
         }
         for (const note of newHighlights) {
             ledRetryQueue.push([0x09, 0x90, note, LED_RED]);
@@ -1059,7 +1104,12 @@ function updatePadHighlights() {
 
     /* Drain up to 2 queued LED packets per tick */
     for (let i = 0; i < 2 && ledRetryQueue.length > 0; i++) {
-        move_midi_internal_send(ledRetryQueue.shift());
+        const pkt = ledRetryQueue.shift();
+        if (pkt.restore !== undefined) {
+            move_midi_internal_send([0x09, 0x90, pkt.restore, livePadColor(pkt.restore)]);
+        } else {
+            move_midi_internal_send(pkt);
+        }
     }
 
     /* Tick down restore retries and remove expired ones */
@@ -1070,10 +1120,17 @@ function updatePadHighlights() {
 }
 
 function restoreAllPadLeds() {
-    for (const note of highlightedNotes) {
-        const color = padLedSnapshot[note] || 0;
-        move_midi_internal_send([0x09, 0x90, note, color]);
+    snapshotPadLeds();
+    /* Everything we may have painted: the current highlights AND any restore
+     * still queued -- leaving those behind is a red pad after exit. */
+    const owed = new Set(highlightedNotes);
+    for (const p of ledRetryQueue) if (p.restore !== undefined) owed.add(p.restore);
+    for (const r of restoreRetryQueue) owed.add(r.note);
+    for (const note of owed) {
+        move_midi_internal_send([0x09, 0x90, note, padLedSnapshot[note] || 0]);
     }
+    ledRetryQueue = [];
+    restoreRetryQueue = [];
     highlightedNotes = [];
     lastHighlightKey = "";
 }
@@ -1090,6 +1147,9 @@ globalThis.init = function() {
     selectedEntry = 0;
     playbackState = "stopped";
     injectQueue = [];
+    loopLedLit = null;
+    muteHeld = false;
+    trackForwarded = {};
     refreshSaveStemsMode();
 
     /* Check if user is in Session view — warn briefly if not */
@@ -1179,6 +1239,7 @@ globalThis.tick = function() {
     updateStepLeds();
     updatePlayButtonLed();
     updateRecordLed();
+    updateLoopLed();
     updatePadHighlights();
     if (sessionWarning) {
         clear_screen();
@@ -1231,6 +1292,30 @@ globalThis.onMidiMessageInternal = function(data) {
     /* Track shift */
     if (status === MidiCC && d1 === MoveShift) {
         shiftHeld = d2 > 0;
+        return;
+    }
+
+    /* Mute and Mute+Track belong to Move: track mute works as it does in
+     * Session view. A release goes through only after a press we sent:
+     * Move acts on a lone button-up (one held from before Song Mode opened). */
+    if (status === MidiCC && d1 === MoveMute) {
+        if (d2 > 0) {
+            muteHeld = true;
+            injectNow(0x0B, 0xB0, MoveMute, d2);
+        } else if (muteHeld) {
+            muteHeld = false;
+            injectNow(0x0B, 0xB0, MoveMute, 0);
+        }
+        return;
+    }
+    if (status === MidiCC && d1 >= 40 && d1 <= 43) {
+        if (d2 > 0 && muteHeld) {
+            trackForwarded[d1] = true;
+            injectNow(0x0B, 0xB0, d1, d2);
+        } else if (d2 === 0 && trackForwarded[d1]) {
+            delete trackForwarded[d1];
+            injectNow(0x0B, 0xB0, d1, 0);
+        }
         return;
     }
 
@@ -1487,6 +1572,7 @@ globalThis.onMidiMessageInternal = function(data) {
             }
             move_midi_internal_send([0x0B, 0xB0, MovePlay, Black]);
             move_midi_internal_send([0x0B, 0xB0, MoveRec, Black]);
+            move_midi_internal_send([0x0B, 0xB0, MoveLoop, Black]);
             host_exit_module();
         }
         return;
