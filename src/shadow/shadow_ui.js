@@ -7304,6 +7304,7 @@ function applyLivePreview(state, selected) {
 let loadedModuleUi = null;       // The chain_ui object from loaded module
 let loadedModuleSlot = -1;       // Which slot the module UI is for
 let loadedModuleComponent = "";  // a component key: "synth", "midiFx", or "fxN"
+let loadedModuleId = "";        // module id of the loaded UI (claims_surface lookup)
 let moduleUiLoadError = false;   // True if load failed
 
 /* Asset warning overlay state */
@@ -7562,6 +7563,7 @@ function loadModuleUi(slot, componentKey, moduleId) {
 
     loadedModuleSlot = slot;
     loadedModuleComponent = componentKey;
+    loadedModuleId = moduleId || "";
     moduleUiLoadError = false;
 
     /* Call init if available */
@@ -7577,6 +7579,7 @@ function unloadModuleUi() {
     loadedModuleUi = null;
     loadedModuleSlot = -1;
     loadedModuleComponent = "";
+    loadedModuleId = "";
     moduleUiLoadError = false;
     globalThis.chain_ui = null;
     clearModuleParamShims();
@@ -22417,6 +22420,56 @@ function moduleClaimedCcs(moduleId) {
     return v;
 }
 
+/* ── Surface claims: capabilities.claims_surface ───────────────────────────────────────
+ *
+ * The Scenes screen takes the pads and steps from Move -- presses AND LEDs --
+ * through shadow_control_t.scene_surface: while a bit is set the shim strips
+ * Move's LED writes for that surface, and on release it replays Move's cached
+ * colours (shadow_led_queue.c). A module that draws its own screen gets the
+ * same handover by declaring which surfaces it takes:
+ *
+ *     "capabilities": { "claims_surface": ["pads"] }      // or ["pads", "steps"]
+ *
+ * Without it, a module that blocks the pads (host_pad_block) still leaves
+ * Move free to repaint them under it, and nothing puts Move's colours back
+ * when its screen goes -- Move only re-sends a pad when IT thinks the pad
+ * changed, so the module's colours stay until Move happens to redraw.
+ *
+ * Opt-in, per surface, because taking a surface is more than its lights:
+ * "steps" also consumes every step press (no tap is replayed to Move), so a
+ * module that does not use the steps must not lose Move's step editing.
+ * Unknown names are ignored with a log line, like claims_ccs's denied CCs. */
+const SURFACE_CLAIM_BITS = { pads: 1, steps: 2 };   /* SCENE_SURF_PADS / SCENE_SURF_STEPS */
+let surfaceClaimCache = {};
+
+/* The surface bits `moduleId` declares, 0 = none. Cached per module: the
+ * lookup is a file read. A read that THROWS is not cached (same rule as
+ * moduleClaimedCcs): one bad read must not stick for the session. */
+function moduleClaimedSurface(moduleId) {
+    if (!moduleId) return 0;
+    if (moduleId in surfaceClaimCache) return surfaceClaimCache[moduleId];
+    let meta = null;
+    try {
+        if (typeof host_get_module_metadata === "function") {
+            meta = host_get_module_metadata(moduleId);
+        }
+    } catch (e) {
+        debugLog(`claims_surface: metadata read for ${moduleId} failed (${e}) -- not cached`);
+        return 0;
+    }
+    const caps = (meta && meta.capabilities) || {};
+    let bits = 0;
+    if (Array.isArray(caps.claims_surface)) {
+        for (const name of caps.claims_surface) {
+            const bit = SURFACE_CLAIM_BITS[String(name)];
+            if (bit) bits |= bit;
+            else debugLog(`claims_surface: ${moduleId} asked for unknown surface "${name}" -- ignored`);
+        }
+    }
+    surfaceClaimCache[moduleId] = bits;
+    return bits;
+}
+
 /* pad_block is RESTATED every tick, never edged.
  *
  * A component's ui_chain.js takes the pads with host_pad_block(1) — 9W9 does,
@@ -22567,23 +22620,40 @@ function reconcilePadBlock() {
      * the flags on its own when the display closes. */
     const onScreen = typeof shadow_get_display_mode !== "function" || shadow_get_display_mode() === 1;
     const scenesOwnPads = view === VIEWS.SCENES && onScreen;
+    const moduleOwnsPads = view === VIEWS.COMPONENT_EDIT &&
+                           loadedModuleUi && loadedModuleUi.tick &&
+                           !coRunUiActive();
+    /* A module that declares capabilities.claims_surface takes those surfaces
+     * exactly as the Scenes screen does, and only while its own screen owns
+     * the pads AND is on screen -- the same window, restated from the same
+     * place, so every exit releases it and Move's colours go back. */
+    const moduleSurface = (moduleOwnsPads && onScreen) ? moduleClaimedSurface(loadedModuleId) : 0;
     /* 1 = pads, 2 = steps (SCENE_SURF_*): the Scenes screen takes both. */
-    if (typeof host_scene_surface === "function") host_scene_surface(scenesOwnPads ? 3 : 0);
+    if (typeof host_scene_surface === "function") host_scene_surface(scenesOwnPads ? 3 : moduleSurface);
     if (scenesOwnPads !== scenesPadsOwned) {
         scenesPadsOwned = scenesOwnPads;
         /* Regained: Move's colours were put back while we did not own them. */
         if (scenesOwnPads) scenesScreen.paintLeds(true);
     }
-    if (scenesOwnPads) {
+    if (moduleSurface !== moduleSurfaceOwned) {
+        const gained = moduleSurface & ~moduleSurfaceOwned;
+        moduleSurfaceOwned = moduleSurface;
+        /* Regained (or first taken): Move's colours were put back while the
+         * module did not own the surface, so it must repaint -- the module's
+         * counterpart of scenesScreen.paintLeds(true) above. */
+        if (gained && loadedModuleUi && typeof loadedModuleUi.onSurfaceClaimed === "function") {
+            try { loadedModuleUi.onSurfaceClaimed(moduleSurface); }
+            catch (e) { debugLog("claims_surface: onSurfaceClaimed threw: " + e); }
+        }
+    }
+    if (scenesOwnPads || (moduleSurface & SURFACE_CLAIM_BITS.pads)) {
         if (typeof host_pad_block === "function") host_pad_block(1);
         return;
     }
-    const moduleOwnsPads = view === VIEWS.COMPONENT_EDIT &&
-                           loadedModuleUi && loadedModuleUi.tick &&
-                           !coRunUiActive();
     if (!moduleOwnsPads && typeof host_pad_block === "function") host_pad_block(0);
 }
 let scenesPadsOwned = false;
+let moduleSurfaceOwned = 0;
 
 /* The shim's copy of "is a surface attached" is RESTATED, never memoised.
  *
