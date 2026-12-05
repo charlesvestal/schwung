@@ -1513,6 +1513,11 @@ is on screen):
 - Shift + hold Step 2 (500ms) → Global Settings
 - Shift + hold Step 3 (500ms) → Scenes
 - Shift + Step 13 (immediate) → Tools menu
+- **Not inside a tool.** While `overtake_mode` is set the module owns the step
+  buttons, so the Shift+Step 2/3/13 shortcuts (plain and Shift+Vol) and their
+  hint LEDs are off — Song Mode uses Shift+Step N for step N's settings. Same
+  rule as the CC shortcuts: only Shift+Vol+Jog Click (exit), Shift+Vol+Back
+  (suspend) and Shift+Capture get through.
 - Tap Menu while shadow UI shown → dismiss. **Tap Track → switch to that slot**
   (**Global Settings → Display → Keep Schwung**, default ON; off restores the
   old dismiss). Shift+Track dismisses either way.

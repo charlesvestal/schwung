@@ -7664,6 +7664,16 @@ pre_done:
         int want_step2 = want_shiftvol || want_longpress;
         int want_step13 = want_shiftvol || want_longpress;
 
+        /* A tool or overtake module owns the surface and its LEDs: Song
+         * Mode uses Shift+Step N for step N's settings, so these hints
+         * lit icons the tool's own taps then contradicted. Paint nothing,
+         * and forget a lit state rather than writing black over whatever
+         * the tool has drawn on those buttons. */
+        if (shadow_control && shadow_control->overtake_mode != 0) {
+            step2_lit = step3_lit = step13_lit = 0;
+            want_step2 = want_step13 = 0;
+        }
+
         if (want_step2 && !step2_lit) {
             shadow_queue_led(0x0B, 0xB0, 17, 118);  /* Step 2 icon = LightGrey (Settings) */
             step2_lit = 1;
@@ -10025,8 +10035,14 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                     shadow_jog_touched = touched;
                 }
 
+                /* Steps 2, 3 and 13 below are Schwung shortcuts only while no tool or
+                 * overtake module is in front: the module owns the step buttons (the
+                 * dismiss block further down says so too), and Song Mode uses
+                 * Shift+Step N for step N's settings. Same rule as the CC shortcuts,
+                 * which skip everything in overtake except exit, suspend and Skipback.
+                 * Only the PRESS is gated; the releases below just clear state. */
                 /* Step 2 (note 17) long-press detection (Shift held, without Vol) */
-                if (d1 == 17 && type == 0x90 && LONG_PRESS_ACTIVE() && shadow_ui_enabled) {
+                if (d1 == 17 && type == 0x90 && LONG_PRESS_ACTIVE() && shadow_ui_enabled && !overtake_active) {
                     if (d2 > 0 && shadow_shift_held && !shadow_volume_knob_touched) {
                         clock_gettime(CLOCK_MONOTONIC, &step2_press_time);
                         step2_longpress_pending = 1;
@@ -10038,7 +10054,7 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                 }
 
                 /* Shift + Volume + Step 2 (note 17) = jump to Global Settings */
-                if (d1 == 17 && type == 0x90 && d2 > 0) {
+                if (d1 == 17 && type == 0x90 && d2 > 0 && !overtake_active) {
                     if (SHIFT_VOL_ACTIVE() && shadow_shift_held && shadow_volume_knob_touched && shadow_control && shadow_ui_enabled) {
                         shadow_block_plain_volume_hide_until_release = 1;
                         shadow_control->ui_flags |= SHADOW_UI_FLAG_JUMP_TO_SETTINGS;
@@ -10053,7 +10069,7 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                 }
 
                 /* Step 3 (note 18): Shift+hold -> Scenes, as Step 2 is for Settings. */
-                if (d1 == 18 && type == 0x90 && LONG_PRESS_ACTIVE() && shadow_ui_enabled) {
+                if (d1 == 18 && type == 0x90 && LONG_PRESS_ACTIVE() && shadow_ui_enabled && !overtake_active) {
                     if (d2 > 0 && shadow_shift_held && !shadow_volume_knob_touched) {
                         clock_gettime(CLOCK_MONOTONIC, &step3_press_time);
                         step3_longpress_pending = 1;
@@ -10065,7 +10081,7 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                 }
 
                 /* Shift + Volume + Step 3 (note 18) = the Scenes screen */
-                if (d1 == 18 && type == 0x90 && d2 > 0) {
+                if (d1 == 18 && type == 0x90 && d2 > 0 && !overtake_active) {
                     if (SHIFT_VOL_ACTIVE() && shadow_shift_held && shadow_volume_knob_touched && shadow_control && shadow_ui_enabled) {
                         shadow_block_plain_volume_hide_until_release = 1;
                         shadow_control->ui_flags_ext |=
@@ -10084,7 +10100,7 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                 }
 
                 /* Shift + Volume + Step 13 (note 28) = jump to Tools menu */
-                if (d1 == 28 && type == 0x90 && d2 > 0) {
+                if (d1 == 28 && type == 0x90 && d2 > 0 && !overtake_active) {
                     if (SHIFT_VOL_ACTIVE() && shadow_shift_held && shadow_volume_knob_touched && shadow_control && shadow_ui_enabled) {
                         shadow_block_plain_volume_hide_until_release = 1;
                         shadow_control->ui_flags |= SHADOW_UI_FLAG_JUMP_TO_TOOLS;

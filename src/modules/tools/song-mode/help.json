@@ -130,7 +130,8 @@
         "last step finishes.",
         "",
         "[L] shown in the",
-        "header when active.",
+        "header and the Loop",
+        "button lit when on.",
         "",
         "Loop is disabled",
         "during recording so",
@@ -225,7 +226,11 @@
         "",
         "Pad LEDs highlight",
         "the current step's",
-        "assigned clips in red."
+        "assigned clips in red.",
+        "",
+        "Mute+Track: mute a",
+        "Move track, as in",
+        "Session view."
       ]
     },
     {

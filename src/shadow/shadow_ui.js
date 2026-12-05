@@ -12758,6 +12758,13 @@ function scenesHandleEditKey(status, d1, d2) {
     const side = d1 === 54 ? "a" : "b";   /* Shift+- = A, Shift++ = B */
     if (d2 > 0) {
         if (!isShiftHeld()) return false;          /* a bare arrow is not ours */
+        /* A tool or overtake module in front owns Shift+Up/Down (Song Mode
+         * reorders steps with it). The shim already withholds its own claim in
+         * overtake; this is the same rule on the UI side, which runs this
+         * handler before the forward to the module and so swallowed the press
+         * whole. Only the PRESS is gated: a release we saw go down is still
+         * ours to consume. */
+        if (view === VIEWS.OVERTAKE_MODULE) return false;
         const st = sceneState() || { edit: -1, rev: 0 };
         const k = sceneActive >= 0 ? sceneActive : 0;
         const snap = scenePairs[k][side === "a" ? 0 : 1];
