@@ -2905,7 +2905,7 @@
     {
       "id": "live-chopper",
       "name": "LiveChopper",
-      "description": "Chop samples by ear, fine tune, and export to native drum rack/WAVs. Inspired by SP-404/MPC Sample/Ableton Live Simpler sample chopping workflows.",
+      "description": "Chop a sample across the pads by ear while it plays, shape with native effects/filters, then export to drum rack preset/WAVs and tune pads separately. Inspired by sample chopping workflows from MPC/SP-404/EP-133 and Live's Simpler.",
       "author": "iankamm",
       "component_type": "tool",
       "subcategory": "sampling-editing",
