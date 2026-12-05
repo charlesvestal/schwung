@@ -2961,8 +2961,27 @@ export function createController(io = {}) {
          * `:base` is served by chain_mod_get_base_for_subkey and only exists
          * while a target is active, so fall back rather than blank the knob if
          * the flag and the target ever disagree. */
+        /*
+         * ...EXCEPT WHILE A SCENE SNAPSHOT IS ARMED FOR EDITING (#738).
+         *
+         * Armed, a turn edits the SNAPSHOT, not the knob: the chain stores it
+         * as a lock (chain_scene_edit_write) and leaves the base alone. So
+         * `:base` answers the knob as it was BEFORE the edit -- and the cell,
+         * read back ~200 ms after the hand stops, snapped to that old value,
+         * and the next turn stepped FROM it (onKnobTurn steps from the cached
+         * value), writing a lock computed from the wrong start back over the
+         * one just made. Audio was right the whole time; only the picture and
+         * the next turn were wrong.
+         *
+         * The plain key already answers what a turn changes while armed: the
+         * snapshot's lock when this param is locked in it
+         * (chain_scene_edit_read), the knob otherwise -- the contract
+         * saveChainConfigToDir's comment in shadow_ui.js states. So armed, ask
+         * it directly. The save paths keep reading `:base`, which is right
+         * for them: they persist the knob, not the lock.
+         */
         let raw = null;
-        if (moving(key)) raw = getParam(fullKey(key) + ":base");
+        if (moving(key) && !sceneArmedOf()) raw = getParam(fullKey(key) + ":base");
         /*
          * "" counts as a MISS, not as a value.
          *
