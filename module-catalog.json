@@ -2930,6 +2930,18 @@
       "default_branch": "master",
       "asset_name": "zikzik-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "esspee",
+      "name": "Esspee",
+      "description": "48 performance effects for Schwung, powered by the dm-404 software models.",
+      "author": "James Draper",
+      "component_type": "audio_fx",
+      "subcategory": "multi-fx",
+      "github_repo": "draperjames/esspee",
+      "default_branch": "main",
+      "asset_name": "esspee-module.tar.gz",
+      "min_host_version": "1.9.4"
     }
   ]
 }
