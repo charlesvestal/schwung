@@ -2659,7 +2659,7 @@ func (app *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 func (app *App) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	// Ensure multipart is parsed for drag-drop uploads.
 	if r.MultipartForm == nil {
-		r.ParseMultipartForm(64 << 20)
+		r.ParseMultipartForm(multipartMemory)
 	}
 	dest := r.FormValue("path")
 	if dest == "" {
@@ -4261,15 +4261,19 @@ func (app *App) handleModuleWebUIAsset(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 // buildHandler wraps the routes in the middleware chain. Outermost first:
-// SecurityHeaders, CSRF, sign-in, path checks, routes. CSRF sits outside the
-// sign-in gate so the login page's GET gets its csrf_token cookie before the
-// form posts. WebSocket paths bypass CSRF (upgrades don't carry tokens).
-// auth_wiring_test.go drives this chain end to end.
+// SecurityHeaders, sign-in, body limits, CSRF, path checks, routes.
+//
+// Sign-in comes before CSRF so that no body is read for a request that is
+// not signed in: CSRF may parse a form to find its token. /login and /static
+// are exempt from sign-in, so CSRF still runs for them and the login page's
+// GET gets its csrf_token cookie. WebSocket paths bypass CSRF (upgrades don't
+// carry tokens). auth_wiring_test.go drives this chain end to end.
 func buildHandler(app *App, mux http.Handler, allowedRoots []string) http.Handler {
 	handler := mux
 	handler = middleware.PathTraversalProtection(allowedRoots)(handler)
-	handler = app.auth.Middleware(handler)
 	handler = middleware.CSRFProtectionWithExemptions(handler, []string{"/ws/"})
+	handler = limitBodies(handler)
+	handler = app.auth.Middleware(handler)
 	handler = middleware.SecurityHeaders(handler)
 	return handler
 }

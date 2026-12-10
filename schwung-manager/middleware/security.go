@@ -176,7 +176,9 @@ func CSRFProtectionWithExemptions(next http.Handler, exemptPrefixes []string) ht
 			if submitted == "" {
 				// Parse the form to get csrf_token field.
 				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-					r.ParseMultipartForm(64 << 20)
+					// Past 1 MB, files go to disk in os.TempDir(), which
+					// main() points at /data/UserData (never /tmp).
+					r.ParseMultipartForm(1 << 20)
 				} else {
 					r.ParseForm()
 				}
