@@ -337,6 +337,11 @@ func TestServiceUninstallStopsAndForgets(t *testing.T) {
 	if len(app.services.List()) != 0 {
 		t.Fatalf("list after uninstall = %+v", app.services.List())
 	}
+	for _, p := range []string{app.services.logPath("svc"), app.services.pidPath("svc")} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s still there after uninstall (err %v)", p, err)
+		}
+	}
 }
 
 // Row 8: a module removed from disk by other means is stopped when the

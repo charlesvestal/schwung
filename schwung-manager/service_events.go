@@ -15,6 +15,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"time"
 )
@@ -159,6 +160,13 @@ func (m *ServiceManager) Uninstalled(id string) {
 func (m *ServiceManager) uninstalled(id string) {
 	m.Stop(id)
 	m.forget(id)
+	// The service is gone, so are its log and pid file. os.Remove deletes a
+	// symlink itself, never what it points at.
+	for _, p := range []string{m.logPath(id), m.pidPath(id)} {
+		if p != "" {
+			os.Remove(p)
+		}
+	}
 	m.recMu.Lock()
 	defer m.recMu.Unlock()
 	recs, err := loadServiceRecords(m.basePath)
