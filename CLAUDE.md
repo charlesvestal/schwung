@@ -1915,8 +1915,14 @@ IP and a QR of `http://<ip>:7700`. The old on-device store module is retired
 network. It accepts Move's own cookie, `Ableton-Challenge-Response-Token` (30
 days, `SameSite=Strict`, host-only, so a sign-in at `move.local` also covers
 `move.local:7700`), checks it against `GET 127.0.0.1/api/v1/system/version`,
-and remembers a yes for 5 minutes. `/login` runs Move's code-on-screen flow
-and sets that cookie. Once Move has shown a code, the manager tells the
+and remembers a yes for 5 minutes. It also checks a random token at start and
+then at most every 5 minutes; while Move answers 200 to that, sign-in counts
+as uncheckable and is refused. `/login` runs Move's code-on-screen flow
+and sets that cookie. **A GET of `/login` asks Move for nothing** (an `<img>`
+could send it): the page posts to `/login/challenge` from its own script,
+which takes only a same-origin POST. At most one code every 10 s; per client,
+three wrong codes, then 30 s doubling to 15 min; at most 30 wrong codes an
+hour in all (`auth_throttle.go`). Once Move has shown a code, the manager tells the
 shadow UI to step aside (`open_tool_cmd = 2`, at most every 30 s, because
 `/login/challenge` needs no sign-in): a running Tool is parked, Schwung's
 screen is dismissed, so Move's own code is visible; the shim raises the shadow
@@ -1926,13 +1932,19 @@ rely on that. A tool on the network sends the token as an
 `Ableton-Challenge-Response-Token` header and gets 401 JSON without it. **The
 token is not enough for a POST**: CSRF applies too, so a script also sends a
 `csrf_token` cookie and an `X-CSRF-Token` header with the same value (any
-value; the manager compares the two). **display-server listens on 127.0.0.1
+value; the manager compares the two). A browser POST must also carry an
+`Origin` (or, without one, a `Referer`) of exactly `http://<Host>`: other
+ports on the Move are same-site and can read `csrf_token`. Sign-in runs
+before CSRF, so no body is read before sign-in; bodies are capped at 1 MB,
+except uploads (`body_limits.go`). **display-server listens on 127.0.0.1
 only**: with Mirror on it shows Move's screen, sign-in code included, so the
 network reaches it only through the manager's gated `/mirror`, `/stream-auto`
 and `/stream-e16`. The chain is `buildHandler` in `main.go`, tested end to end
 in `auth_wiring_test.go`.
 **Escape hatch:** `touch /data/UserData/schwung/manager_auth_off` over SSH
-switches sign-in off (every page then shows a banner). Design:
+switches sign-in off (every page then shows a banner). While it is on, the
+manager answers only its own names (`move.local`, `<hostname>.local`, its own
+IPs), against DNS rebinding. Design:
 `docs/plans/2026-12-10-manager-login-design.md`.
 
 Catalog: `https://raw.githubusercontent.com/charlesvestal/schwung/main/module-catalog.json`.
