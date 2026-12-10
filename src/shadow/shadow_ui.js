@@ -14999,10 +14999,17 @@ function leaveGlobalSettings() {
  * manager sets open_tool_cmd = 2 just before it asks, and this steps aside
  * the way a user would:
  *
- *   - a running Tool is parked with hideToolOvertake(), as its own Hide does:
- *     the DSP and session stay, and it is relaunched from the Tools menu;
- *   - an overtake module is suspended with suspendOvertakeMode(), which
- *     returns to Move by itself (after its LED clear), so no second exit here;
+ *   - a module that keeps its JS alive while suspended (suspend_keeps_js,
+ *     e.g. TB-3PO) is parked with suspendOvertakeMode(), which puts it in
+ *     suspendedOvertakes and returns to Move itself. This is checked first,
+ *     as the Tools-menu flag path does: hideToolOvertake() would drop its
+ *     callbacks and stop it;
+ *   - any other running Tool is parked with hideToolOvertake(), as its own
+ *     Hide does: the DSP and session stay, and it is relaunched from the
+ *     Tools menu;
+ *   - any other overtake module is suspended with suspendOvertakeMode(),
+ *     which returns to Move by itself (after its LED clear), so no second
+ *     exit here;
  *   - otherwise the shadow UI leaves with shadow_request_exit(), the same
  *     one-statement exit a dismiss uses;
  *   - if Schwung is not on screen, there is nothing to do.
@@ -15023,7 +15030,11 @@ function stepAsideForMoveCode() {
 
     let did = "exit";
     if (overtakeModuleLoaded && overtakeModuleCallbacks && !overtakeExitPending) {
-        if (toolOvertakeActive) {
+        if (overtakeSuspendKeepsJs) {
+            suspendOvertakeMode();
+            needsRedraw = true;
+            return "suspended_overtake";
+        } else if (toolOvertakeActive) {
             hideToolOvertake();
             did = "hid_tool";
         } else {

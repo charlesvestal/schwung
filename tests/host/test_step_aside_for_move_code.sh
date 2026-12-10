@@ -9,7 +9,9 @@ cd "$(dirname "$0")/../.."
 # (stepAsideForMoveCode). This fails if:
 #   - the open_tool_cmd poll stops sending 2 to stepAsideForMoveCode();
 #   - stepAsideForMoveCode stops calling shadow_request_exit() or stops
-#     parking a running Tool / overtake module the non-destructive way;
+#     parking a running Tool / overtake module the non-destructive way
+#     (a suspend_keeps_js Tool must go through suspendOvertakeMode, as the
+#     Tools-menu flag path does, or it stops running);
 #   - the shim raises the shadow UI for 2 (it must only do that for 1).
 #
 # Part 1 runs the real function under node with stubs. Parts 2 and 3 are
@@ -49,6 +51,7 @@ function run(s) {
         overtakeModuleCallbacks: s.overtakeLoaded ? {} : null,
         overtakeExitPending: false,
         toolOvertakeActive: !!s.tool,
+        overtakeSuspendKeepsJs: !!s.keepsJs,
     };
     const names = Object.keys(deps);
     const body = "let globalSettingsReturnView = 5; let needsRedraw = false;\n" +
@@ -72,6 +75,20 @@ if (r.log.join(",") !== SPEECH + ",exit")
 r = run({ displayMode: 1, overtakeLoaded: true, tool: true });
 if (r.log.join(",") !== SPEECH + ",hideTool,exit")
     fail("Tool case did " + r.log.join(",") + ", want announce, hideTool, exit");
+
+/* A suspend_keeps_js Tool (TB-3PO): parked in suspendedOvertakes by
+ * suspendOvertakeMode, which exits by itself. hideToolOvertake would drop its
+ * callbacks and stop it. Same order as the Tools-menu flag path. */
+r = run({ displayMode: 1, overtakeLoaded: true, tool: true, keepsJs: true });
+if (r.log.join(",") !== SPEECH + ",suspend")
+    fail("keeps-JS Tool case did " + r.log.join(",") + ", want announce, suspend");
+if (r.result !== "suspended_overtake")
+    fail("keeps-JS Tool case returned " + r.result);
+
+/* A keeps-JS overtake module that is not a Tool: the same. */
+r = run({ displayMode: 1, overtakeLoaded: true, tool: false, keepsJs: true });
+if (r.log.join(",") !== SPEECH + ",suspend")
+    fail("keeps-JS overtake case did " + r.log.join(",") + ", want announce, suspend");
 
 /* An overtake module: suspended, and suspendOvertakeMode exits by itself. */
 r = run({ displayMode: 1, overtakeLoaded: true, tool: false });
