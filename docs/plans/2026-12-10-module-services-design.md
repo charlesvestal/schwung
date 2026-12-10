@@ -1,6 +1,6 @@
 # Module services: a background process for a module
 
-Status: design, approved 2026-12-10. Not implemented. Builds on the
+Status: design, approved 2026-12-10. Implemented on feat/module-services, not yet checked on a device. Builds on the
 schwung-manager sign-in (`docs/plans/2026-12-10-manager-login-design.md`,
 PR #747), and ships with it or after it, never before.
 

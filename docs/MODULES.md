@@ -79,6 +79,75 @@ one it does not own, so this is safe to declare alongside ordinary module
 fields. See `docs/BOOT_TARGETS.md` for the whole contract — validation
 details, the 14-target cap, and why the name rules are stricter than they look.
 
+### `service`: a background process
+
+A module that needs a process running all the time (a sync service, a
+network bridge, a watcher) declares it, and Schwung Manager starts, limits and
+supervises it:
+
+```json
+"service": { "exec": "service.sh" }
+```
+
+- `exec` is relative to your module folder and checked like a boot target's
+  `exec`: it must stay inside the folder, a symlink out of it is refused, and
+  it is made executable if it is not. The block takes `exec` and nothing else:
+  no arguments, no options. Your script sets up anything more.
+- **It runs as `ableton`, never root**, in its own session (`setsid`), with the
+  module folder as its working directory and only `PATH`
+  (`/usr/sbin:/usr/bin:/sbin:/bin`), `SCHWUNG_MODULE_DIR` and
+  `SCHWUNG_MODULE_ID` in its environment. There is no `HOME`.
+- **The manager sets the limits, not the module**: normal scheduling (never
+  realtime), nice 10, CPU cores 0-2 (core 3 runs the audio callback), idle I/O
+  priority. Children your service starts inherit them. Do not try to raise
+  them; a service is not part of the audio path and must not compete with it.
+- stdout and stderr are appended to
+  `/data/UserData/schwung/services/<id>.log`. Past 1 MB the manager cuts it to
+  its last 256 KB (checked at each start and once a minute). The module page
+  shows the last 50 lines.
+- **Exit code 0 means finished on purpose**: the service is not restarted
+  ("exited"). Any other exit, or a signal, restarts it after 1 s, then 2, 4,
+  ... up to 60 s. Five crashes in a row, each within 30 s of starting, mark it
+  "failed", and it is left alone until the user restarts it, switches it off
+  and on, or the module is updated. A run longer than 5 minutes resets the
+  backoff.
+- Stop is SIGTERM to the process group, then SIGKILL after 10 s. Handle
+  SIGTERM if you have state to save.
+- Services keep running when the manager restarts (and across
+  `restart-move.sh`, which does not restart the manager). The manager writes
+  `services/<id>.pid` and, when it starts, adopts a service that is still
+  running rather than starting a second copy.
+
+**When it runs.** A first install through the manager switches the service
+on and starts it. An update that adds a service to a module that had none
+installs it switched off; the module page says "This update adds a background
+service" and offers Enable. An update keeps whatever the user chose, stopping
+the service before the files change and starting it again after if it is on.
+A module that arrives any other way (copied in, another installer) is shown
+as "Service found, not enabled" and is never started on its own. The switch
+lives in `/data/UserData/schwung/services.json`, which only the manager
+writes. Uninstall stops the service and removes its record.
+
+**Enabling it from your own installer.** The manager's API is open to
+requests from the device itself, so an installer working over SSH enables its
+service with one request on the device:
+
+```sh
+wget -q -O /dev/null --post-data='' http://127.0.0.1:7700/api/services/<id>/enable
+```
+
+From the network the same API needs Move Manager's sign-in. The API:
+`GET /api/services` (every service: `id`, `name`, `state`, `since`,
+`restarts`, `enabled`, `update_added`, `error`) and
+`POST /api/services/<id>/enable`, `/disable`, `/restart`. States are
+`starting`, `running`, `restarting`, `stopped`, `exited`, `failed`,
+`not_enabled`, `update_added`, `invalid` (the block was refused; `error` says
+why) and `missing` (recorded, but the module is gone).
+
+Use a service, not a boot target, for a background process: a boot target
+replaces Schwung at boot instead of running beside it. The test module in
+`tests/fixtures/service-module/` is a minimal example.
+
 ### Capabilities
 
 Add capability flags to enable special module behaviors. You can group them under

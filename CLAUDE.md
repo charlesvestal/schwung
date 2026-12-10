@@ -1935,6 +1935,18 @@ in `auth_wiring_test.go`.
 switches sign-in off (every page then shows a banner). Design:
 `docs/plans/2026-12-10-manager-login-design.md`.
 
+**A module can run a background process: `"service": {"exec": "service.sh"}`
+in `module.json`**, started and supervised by schwung-manager
+(`service_*.go`), as `ableton`, nice 10, cores 0-2, idle I/O, own session, so
+it survives a manager restart and is adopted from `services/<id>.pid`. Only a
+FIRST install through the manager switches it on; an update that adds one
+records it off, and a module copied in by hand is "found, not enabled", never
+started: anyone who can write files must not get an always-on process from
+it. The switch is `services.json`; an installer enables its service from the
+device with `POST 127.0.0.1:7700/api/services/<id>/enable`. A service, not a
+boot target, is the answer for a background process. Docs:
+`docs/MODULES.md`; design: `docs/plans/2026-12-10-module-services-design.md`.
+
 Catalog: `https://raw.githubusercontent.com/charlesvestal/schwung/main/module-catalog.json`.
 
 **The catalog is served from an UNTIMED disk cache when the fetch fails, and
