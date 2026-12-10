@@ -4509,8 +4509,9 @@ func main() {
 		},
 	}
 	// /mirror is the manager's own page (static/mirror.html): the screen plus
-	// the control surface, over ONE display-server stream. display-server's
-	// built-in page still answers on :7681 for anything that goes there.
+	// the control surface, over ONE display-server stream. display-server
+	// listens on 127.0.0.1 only, so its built-in page on :7681 answers only
+	// on the device; from the network every stream goes through here.
 	mux.HandleFunc("GET /mirror", app.handleMirror)
 	mux.HandleFunc("GET /mirror/", app.handleMirror)
 	// THE STREAMS ARE ENDLESS, so the server WriteTimeout (60 s) must not apply

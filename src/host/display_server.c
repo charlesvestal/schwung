@@ -5,7 +5,7 @@
  * Reads /dev/shm/schwung-display-live (1024 bytes, written by the shim)
  * and pushes base64-encoded frames to connected browser clients at ~30 Hz.
  *
- * Usage: display-server [port]   (default port 7681)
+ * Usage: display-server [port]   (default port 7681, on 127.0.0.1 only)
  *
  * WHY A PAGE COULD FREEZE AND STAY FROZEN. Three ways, all fixed here and in
  * the /mirror page (schwung-manager/static/mirror.html):
@@ -252,7 +252,7 @@ static const char HTML_PAGE[] =
     "/* A half-open link fires no error and a non-200 closes EventSource for\n"
     "   good, so silence past 6 s (the server sends `hb` every 2 s) or a\n"
     "   CLOSED source rebuilds the connection. /mirror on the manager is the\n"
-    "   full page; this one is kept for direct :7681 use. */\n"
+    "   full page; this one answers only on the device itself. */\n"
     "let es = null, lastEvt = 0;\n"
     "setInterval(() => {\n"
     "  if (!es || es.readyState === 2 || Date.now() - lastEvt > 6000) connect();\n"
@@ -605,7 +605,10 @@ int main(int argc, char *argv[]) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
+    /* The device only. With Display Mirror on this streams Move's own
+       screen, which is where Move draws its sign-in code; schwung-manager
+       proxies every stream a browser needs, behind its sign-in. */
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     addr.sin_port = htons(port);
     if (bind(srv, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         LOG_ERROR(DISPLAY_LOG_SOURCE, "bind failed on port %d: %s", port, strerror(errno));
@@ -616,7 +619,7 @@ int main(int argc, char *argv[]) {
     listen(srv, MAX_CLIENTS);
     fcntl(srv, F_SETFL, O_NONBLOCK);
 
-    LOG_INFO(DISPLAY_LOG_SOURCE, "server listening on port %d", port);
+    LOG_INFO(DISPLAY_LOG_SOURCE, "server listening on 127.0.0.1:%d", port);
 
     uint8_t last_display[DISPLAY_SIZE];
     memset(last_display, 0, sizeof(last_display));
