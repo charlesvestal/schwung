@@ -103,7 +103,8 @@ supervises it:
   them; a service is not part of the audio path and must not compete with it.
 - stdout and stderr are appended to
   `/data/UserData/schwung/services/<id>.log`. Past 1 MB the manager cuts it to
-  its last 256 KB (checked at each start and once a minute). The module page
+  its last 256 KB (checked at each start and once a minute; while the manager
+is not running nothing trims it, so a chatty service's log grows). The module page
   shows the last 50 lines.
 - **Exit code 0 means finished on purpose**: the service is not restarted
   ("exited"). Any other exit, or a signal, restarts it after 1 s, then 2, 4,

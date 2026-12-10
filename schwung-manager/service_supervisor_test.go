@@ -505,3 +505,28 @@ func TestTailLines(t *testing.T) {
 		t.Error("missing file gave lines")
 	}
 }
+
+// Two trims at once (a service starting while the minute trimmer runs) must
+// not cut the log to nothing.
+func TestTrimServiceLogConcurrent(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.log")
+	content := bytes.Repeat([]byte("0123456789abcdef\n"), 2000) // 34 KB
+	for round := 0; round < 50; round++ {
+		if err := os.WriteFile(path, content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				trimServiceLog(path, 4096, 1024)
+			}()
+		}
+		wg.Wait()
+		got, _ := os.ReadFile(path)
+		if len(got) < 900 {
+			t.Fatalf("round %d: concurrent trims left %d bytes, want just under 1024", round, len(got))
+		}
+	}
+}

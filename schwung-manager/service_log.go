@@ -7,12 +7,15 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 )
 
 const (
 	serviceLogMax  = 1 << 20   // trim when a log passes 1 MB
 	serviceLogKeep = 256 << 10 // to its last 256 KB
 )
+
+var trimMu sync.Mutex
 
 // trimServiceLog cuts a log to its last `keep` bytes once it is over `max`.
 //
@@ -21,7 +24,13 @@ const (
 // with O_APPEND, and a rename would leave it writing into the old, unlinked
 // file. Lines written between the read and the truncate are lost, which is
 // acceptable for a log. The kept part starts at a line boundary.
+//
+// trimMu serialises trims: a trim at service start and the minute trimmer
+// could otherwise both read the old size, and the second would cut the log
+// to nothing.
 func trimServiceLog(path string, max, keep int64) error {
+	trimMu.Lock()
+	defer trimMu.Unlock()
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		if os.IsNotExist(err) {
