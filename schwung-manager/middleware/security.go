@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -128,6 +129,16 @@ func CSRFProtection(next http.Handler) http.Handler {
 // for WebSocket upgrade endpoints which cannot carry CSRF tokens.
 func CSRFProtectionWithExemptions(next http.Handler, exemptPrefixes []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// A request from the device itself cannot be a cross-site request:
+		// CSRF protects a browser on another machine. Skipping it lets
+		// tools on the Move (install.sh over SSH, the shadow UI) POST.
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+				next.ServeHTTP(w, r)
+				return
+			}
+		}
+
 		// Skip CSRF entirely for exempt paths (e.g. WebSocket endpoints).
 		for _, prefix := range exemptPrefixes {
 			if strings.HasPrefix(r.URL.Path, prefix) {
