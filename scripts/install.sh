@@ -518,7 +518,6 @@ reboot_and_wait_for_shim() {
   # device's display so the user sees something during the ~30s blank
   # period instead of assuming a freeze. Non-fatal if the endpoint isn't
   # available (older host without the route, manager down, etc.).
-  case "$hostname" in *:*) _url_host="[$hostname]" ;; *) _url_host="$hostname" ;; esac
   # On the device: a request from 127.0.0.1 passes the manager's CSRF check
   # and its sign-in, which a POST from this computer does not.
   $ssh_ableton "wget -q -T 3 -O /dev/null --post-data='' http://127.0.0.1:7700/api/show-rebooting" >/dev/null 2>&1 || true
