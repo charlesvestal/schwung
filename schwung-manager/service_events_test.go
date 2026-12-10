@@ -423,3 +423,24 @@ func TestServiceCustomTarballInstallRecordsOn(t *testing.T) {
 	}
 	waitState(t, app, "custom", svcRunning)
 }
+
+// The record of a module removed by hand stays until the user removes it:
+// Disable on a missing module removes the record.
+func TestServiceDisableForgetsMissingModule(t *testing.T) {
+	app := newServicesApp(t)
+	dir := plantServiceModule(t, app.basePath, "utilities", "gone", `{"exec":"service.sh"}`, heartbeatScript)
+	if err := app.services.Enable("gone"); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, app, "gone", svcRunning)
+	os.RemoveAll(dir)
+	if err := app.services.Disable("gone"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := recordOf(t, app, "gone"); ok {
+		t.Fatal("record kept after the user removed it")
+	}
+	if len(app.services.List()) != 0 {
+		t.Fatalf("list = %+v", app.services.List())
+	}
+}

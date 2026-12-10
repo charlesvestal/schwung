@@ -253,7 +253,14 @@
             <dd><code>{{.Error}}</code></dd>
             {{end}}
         </dl>
-        {{if and (ne .State "invalid") (ne .State "missing")}}
+        {{if eq .State "missing"}}
+        <div class="system-actions">
+            <form method="POST" action="/modules/{{.ID}}/service/disable" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn-secondary">Forget this service</button>
+            </form>
+        </div>
+        {{else if ne .State "invalid"}}
         <div class="system-actions" role="group" aria-label="Service actions">
             {{if .Enabled}}
             <form method="POST" action="/modules/{{.ID}}/service/disable" class="inline-form">

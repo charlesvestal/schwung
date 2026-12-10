@@ -169,7 +169,8 @@ func (m *ServiceManager) Enable(id string) error {
 	return m.Start(id)
 }
 
-// Disable records a service off and stops it.
+// Disable records a service off and stops it. For a module no longer on disk
+// it removes the record instead.
 func (m *ServiceManager) Disable(id string) error {
 	if m == nil {
 		return errNoService
@@ -178,6 +179,9 @@ func (m *ServiceManager) Disable(id string) error {
 		if _, ok := m.records()[id]; !ok {
 			return fmt.Errorf("%s: %w", id, errNoService)
 		}
+		// The module is gone from disk: switching it off is removing it.
+		m.Uninstalled(id)
+		return nil
 	}
 	if err := m.setRecord(id, serviceRecord{Enabled: false}); err != nil {
 		return err

@@ -126,7 +126,10 @@ the service before the files change and starting it again after if it is on.
 A module that arrives any other way (copied in, another installer) is shown
 as "Service found, not enabled" and is never started on its own. The switch
 lives in `/data/UserData/schwung/services.json`, which only the manager
-writes. Uninstall stops the service and removes its record.
+writes. Uninstall stops the service and removes its record. A module deleted
+from disk some other way has its service stopped when the manager next lists
+services, and its record kept until the user forgets it (Disable does that
+for a module that is gone).
 
 **Enabling it from your own installer.** The manager's API is open to
 requests from the device itself, so an installer working over SSH enables its
