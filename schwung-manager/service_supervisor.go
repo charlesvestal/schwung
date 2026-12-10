@@ -564,27 +564,40 @@ func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start strin
 	if pgid <= 1 {
 		return
 	}
-	killGroup(pgid, syscall.SIGTERM)
-	deadline := m.clock.After(m.stopTimeout)
-	for {
-		var leaderGone bool
+	leaderAlive := func() bool {
 		if exited != nil {
 			select {
 			case <-exited:
-				leaderGone = true
+				return false
 			default:
+				return true // our child, not yet reaped, so its pid is still ours
 			}
-		} else {
-			leaderGone = !isServiceProcess(pgid, start)
 		}
-		if leaderGone && killGroup(pgid, 0) != nil {
+		return isServiceProcess(pgid, start)
+	}
+	// The group, and the leader by pid as well: if the leader somehow is not
+	// a group leader, the group signal misses it.
+	signal := func(sig syscall.Signal) {
+		killGroup(pgid, sig)
+		if leaderAlive() {
+			syscall.Kill(pgid, sig)
+		}
+	}
+	signal(syscall.SIGTERM)
+	deadline := m.clock.After(m.stopTimeout)
+	for {
+		if !leaderAlive() && killGroup(pgid, 0) != nil {
 			return
 		}
 		select {
 		case <-deadline:
-			killGroup(pgid, syscall.SIGKILL)
+			signal(syscall.SIGKILL)
 			if exited != nil {
-				<-exited
+				select {
+				case <-exited:
+				case <-time.After(5 * time.Second):
+					m.logger.Error("service did not die after SIGKILL", "pid", pgid)
+				}
 			}
 			return
 		case <-time.After(20 * time.Millisecond):
