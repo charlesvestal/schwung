@@ -595,3 +595,42 @@ func TestServiceCrashTakesItsGroup(t *testing.T) {
 		return true
 	})
 }
+
+// A run between 30 s and 5 min resets the crash count (so failing takes five
+// more quick crashes) but not the backoff.
+func TestServiceMediumRunResetsCrashCountNotBackoff(t *testing.T) {
+	clk := newSvcFakeClock()
+	m, base := newTestServiceManager(t, clk)
+	dir := plantServiceModule(t, base, "utilities", "medium", `{"exec":"service.sh"}`, `#!/bin/sh
+echo run >> runs.txt
+n=$(wc -l < runs.txt)
+if [ "$n" -eq 5 ]; then
+  while [ ! -f go ]; do sleep 0.02; done
+fi
+exit 1
+`)
+	if err := m.Start("medium"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "run 5 started", 5*time.Second, func() bool {
+		return countLines(filepath.Join(dir, "runs.txt")) == 5
+	})
+	clk.Advance(time.Minute)
+	if err := os.WriteFile(filepath.Join(dir, "go"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "failed", 10*time.Second, func() bool { return m.stateOf("medium") == "failed" })
+	if n := countLines(filepath.Join(dir, "runs.txt")); n != 10 {
+		t.Errorf("ran %d times, want 10 (4 quick, 1 medium, 5 quick)", n)
+	}
+	want := []time.Duration{1, 2, 4, 8, 16, 32, 60, 60, 60}
+	got := clk.Waits()
+	if len(got) != len(want) {
+		t.Fatalf("backoff = %v, want %v s", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i]*time.Second {
+			t.Fatalf("backoff = %v, want %v s", got, want)
+		}
+	}
+}
