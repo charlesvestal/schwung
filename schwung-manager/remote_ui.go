@@ -488,9 +488,14 @@ func (ru *RemoteUI) loadedSlotComps(slot uint8) []string {
 
 // ServeHTTP upgrades the request to a WebSocket and handles messages.
 func (ru *RemoteUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// From the network, only this manager's own page may open the socket:
+	// the library accepts an Origin whose host:port equals the request's
+	// Host, or no Origin at all (not a browser; the sign-in gate still
+	// applies). SameSite ignores the port, so a page on another port of this
+	// host would otherwise carry the sign-in cookie. On the device (Pung
+	// Sync, the shadow UI) any origin is taken, as before.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// Allow any origin — the server is on a local network device.
-		InsecureSkipVerify: true,
+		InsecureSkipVerify: isLocalRequest(r),
 	})
 	if err != nil {
 		ru.logger.Error("websocket accept failed", "err", err)
