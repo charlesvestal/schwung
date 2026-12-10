@@ -43,6 +43,16 @@ func TestSafeNext(t *testing.T) {
 		"javascript:x":   "/modules",
 		"/login?next=/":  "/modules",
 		"/files?path=/a": "/files?path=/a",
+		// http.Redirect cleans the path after this check, so the check has
+		// to look at what the browser will finally get.
+		"/x/../\\evil.example":  "/modules",
+		"/x/..//evil.example":   "/evil.example",
+		"/%5Cevil.example":      "/modules",
+		"/\\/evil.example":      "/modules",
+		"/a\\b":                 "/modules",
+		"/x/../login":           "/modules",
+		"/x/..//login/code":     "/modules",
+		"/files/../modules?a=1": "/modules?a=1",
 	} {
 		if got := safeNext(in); got != want {
 			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)
@@ -166,5 +176,29 @@ func TestLoginRightCodeSetsMovesCookie(t *testing.T) {
 	}
 	if !app.auth.Cache.valid("good-token") {
 		t.Error("new token not remembered")
+	}
+}
+
+// Whatever next is, the Location a signed-in visitor is sent to stays on
+// this manager once http.Redirect has cleaned it.
+func TestLoginRedirectStaysHere(t *testing.T) {
+	app, _ := newLoginTestApp(t)
+	for _, next := range []string{
+		"/x/../\\evil.example", "/x/..//evil.example", "/%5Cevil.example",
+		"/x/../%5Cevil.example", "/./\\evil.example", "/x/../../\\\\evil.example",
+		"//evil.example", "/\\evil.example", "https://evil.example",
+	} {
+		req := httptest.NewRequest("GET", "/login?next="+url.QueryEscape(next), nil)
+		req.AddCookie(&http.Cookie{Name: moveTokenCookie, Value: "good-token"})
+		rec := httptest.NewRecorder()
+		app.handleLogin(rec, req)
+		loc := rec.Header().Get("Location")
+		if rec.Code != http.StatusSeeOther {
+			t.Errorf("next=%q: status %d, want 303", next, rec.Code)
+		}
+		if !strings.HasPrefix(loc, "/") || strings.HasPrefix(loc, "//") ||
+			strings.HasPrefix(loc, `/\`) || strings.Contains(loc, `\`) {
+			t.Errorf("next=%q: Location %q leaves this manager", next, loc)
+		}
 	}
 }

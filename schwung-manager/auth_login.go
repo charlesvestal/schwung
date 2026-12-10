@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 )
 
@@ -12,16 +13,31 @@ const loginDefaultNext = "/modules"
 
 // safeNext keeps a post-login destination on this manager, so the login
 // page cannot be used to send someone elsewhere.
+//
+// http.Redirect runs path.Clean on the path after this check, so the check
+// is made on the cleaned path, and the cleaned form is what is returned:
+// "/x/../\\evil.example" cleans to "/\\evil.example", which a browser reads as
+// "//evil.example". No backslash is allowed anywhere, raw or %5C-encoded.
 func safeNext(s string) string {
-	if s == "" || !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") ||
-		strings.HasPrefix(s, `/\`) || strings.HasPrefix(s, "/login") {
+	if s == "" || s[0] != '/' || strings.Contains(s, `\`) {
 		return loginDefaultNext
 	}
 	u, err := url.Parse(s)
-	if err != nil || u.Scheme != "" || u.Host != "" {
+	if err != nil || u.Scheme != "" || u.Host != "" || strings.Contains(u.Path, `\`) {
 		return loginDefaultNext
 	}
-	return s
+	p, query := s, ""
+	if i := strings.Index(s, "?"); i >= 0 {
+		p, query = s[:i], s[i:]
+	}
+	clean := path.Clean(p)
+	if strings.HasSuffix(p, "/") && clean != "/" {
+		clean += "/" // http.Redirect keeps a trailing slash too
+	}
+	if strings.HasPrefix(clean, "//") || strings.HasPrefix(clean, "/login") {
+		return loginDefaultNext
+	}
+	return clean + query
 }
 
 func (app *App) renderLogin(w http.ResponseWriter, r *http.Request, mode, next, message string) {
