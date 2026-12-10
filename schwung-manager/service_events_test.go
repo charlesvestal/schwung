@@ -280,7 +280,7 @@ func TestServiceDisableAndEnable(t *testing.T) {
 	if got := serviceState(app, "toggle"); got != svcStopped {
 		t.Fatalf("state = %q, want stopped", got)
 	}
-	if isServiceProcess(info.PID, "service.sh") {
+	if processAlive(info.PID) {
 		t.Fatal("process still running after disable")
 	}
 
@@ -315,7 +315,7 @@ func TestServiceUninstallStopsAndForgets(t *testing.T) {
 	if _, ok := recordOf(t, app, "svc"); ok {
 		t.Fatal("record kept after uninstall")
 	}
-	if isServiceProcess(info.PID, "service.sh") {
+	if processAlive(info.PID) {
 		t.Fatal("process still running after uninstall")
 	}
 	if len(app.services.List()) != 0 {
@@ -341,7 +341,7 @@ func TestServiceModuleRemovedByHandIsStoppedRecordKept(t *testing.T) {
 	if len(list) != 1 || list[0].State != svcMissing {
 		t.Fatalf("list = %+v, want gone missing", list)
 	}
-	waitUntil(t, "stopped", 5*time.Second, func() bool { return !isServiceProcess(info.PID, "service.sh") })
+	waitUntil(t, "stopped", 5*time.Second, func() bool { return !processAlive(info.PID) })
 	if rec, ok := recordOf(t, app, "gone"); !ok || !rec.Enabled {
 		t.Fatalf("record = %+v (present %v); it must be kept", rec, ok)
 	}

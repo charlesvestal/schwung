@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -88,12 +89,23 @@ func applyServiceLimits(tid int) error {
 	return errors.Join(errs...)
 }
 
-// processCmdline returns a process's command line with arguments separated by
-// spaces, or "" if it cannot be read (gone, or a zombie).
-func processCmdline(pid int) string {
-	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+// processIdentity reads /proc/<pid>/stat: state (field 3), process group
+// (5), session (6) and start time in clock ticks since boot (22).
+func processIdentity(pid int) (procIdentity, bool) {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 	if err != nil {
-		return ""
+		return procIdentity{}, false
 	}
-	return strings.TrimSpace(strings.ReplaceAll(string(raw), "\x00", " "))
+	s := string(raw)
+	i := strings.LastIndexByte(s, ')')
+	if i < 0 || i+2 > len(s) {
+		return procIdentity{}, false
+	}
+	f := strings.Fields(s[i+2:]) // f[0] is field 3
+	if len(f) < 20 {
+		return procIdentity{}, false
+	}
+	pgid, _ := strconv.Atoi(f[2])
+	sid, _ := strconv.Atoi(f[3])
+	return procIdentity{start: f[19], sid: sid, pgid: pgid, zombie: f[0] == "Z" || f[0] == "X"}, true
 }

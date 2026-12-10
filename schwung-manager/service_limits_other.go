@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 func selfExecutable() string {
@@ -23,14 +24,22 @@ func selfExecutable() string {
 
 func applyOwnServiceLimits() error { return nil }
 
-func processCmdline(pid int) string {
-	out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output()
+// processIdentity asks ps for the start time and state, and the kernel for
+// the session and group.
+func processIdentity(pid int) (procIdentity, bool) {
+	out, err := exec.Command("ps", "-o", "lstart=,stat=", "-p", strconv.Itoa(pid)).Output()
 	if err != nil {
-		return ""
+		return procIdentity{}, false
 	}
-	s := strings.TrimSpace(string(out))
-	if strings.Contains(s, "<defunct>") {
-		return ""
+	f := strings.Fields(string(out))
+	if len(f) < 6 {
+		return procIdentity{}, false
 	}
-	return s
+	pgid, err1 := syscall.Getpgid(pid)
+	sid, err2 := syscall.Getsid(pid)
+	if err1 != nil || err2 != nil {
+		return procIdentity{}, false
+	}
+	return procIdentity{start: strings.Join(f[:5], " "), sid: sid, pgid: pgid,
+		zombie: strings.HasPrefix(f[5], "Z")}, true
 }

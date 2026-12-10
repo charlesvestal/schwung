@@ -272,7 +272,7 @@ while true; do sleep 0.05; done
 		t.Error("service still alive after stop")
 	}
 	if child > 0 {
-		waitUntil(t, "child gone", 2*time.Second, func() bool { return syscall.Kill(child, 0) != nil || processCmdline(child) == "" })
+		waitUntil(t, "child gone", 2*time.Second, func() bool { return !processAlive(child) })
 	}
 	if got := m.stateOf("stubborn"); got != "stopped" {
 		t.Errorf("state = %q, want stopped", got)
@@ -344,8 +344,7 @@ func startDetachedService(t *testing.T, base, id, execAbs string) *exec.Cmd {
 	if err := os.MkdirAll(filepath.Join(base, "services"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(base, "services", id+".pid"),
-		[]byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644); err != nil {
+	if err := writeServicePIDFile(filepath.Join(base, "services", id+".pid"), cmd.Process.Pid); err != nil {
 		t.Fatal(err)
 	}
 	return cmd
@@ -533,7 +532,8 @@ func TestTrimServiceLogConcurrent(t *testing.T) {
 
 // processAlive is true for a live, non-zombie process.
 func processAlive(pid int) bool {
-	return pid > 1 && syscall.Kill(pid, 0) == nil && processCmdline(pid) != ""
+	id, ok := processIdentity(pid)
+	return pid > 1 && ok && !id.zombie
 }
 
 func childPIDs(t *testing.T, path string) []int {
@@ -632,5 +632,101 @@ exit 1
 		if got[i] != want[i]*time.Second {
 			t.Fatalf("backoff = %v, want %v s", got, want)
 		}
+	}
+}
+
+// countProcs counts processes whose command line contains marker.
+func countProcs(marker string) int {
+	out, _ := exec.Command("ps", "-axo", "command=").Output()
+	n := 0
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.Contains(l, marker) && !strings.Contains(l, "ps -axo") {
+			n++
+		}
+	}
+	return n
+}
+
+// A service script that execs its daemon is adopted by the next manager like
+// any other: no second copy, and Disable stops the first.
+func TestServiceAdoptsAServiceThatExeced(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	plantServiceModule(t, base, "utilities", "execy", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nexec sleep 4242\n")
+	if err := m.Enable("execy"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "running", 5*time.Second, func() bool { return m.stateOf("execy") == "running" })
+	st, _ := m.runtimeStatus("execy")
+	waitUntil(t, "exec done", 5*time.Second, func() bool { return countProcs("sleep 4242") == 1 })
+	m.Detach() // the manager exits
+
+	m2 := newTrackedServiceManager(t, base)
+	m2.pollInterval = 50 * time.Millisecond
+	m2.StartAll()
+	waitUntil(t, "adopted", 5*time.Second, func() bool { return m2.stateOf("execy") == "running" })
+	if st2, _ := m2.runtimeStatus("execy"); st2.PID != st.PID {
+		t.Fatalf("pid %d, want the first copy %d adopted", st2.PID, st.PID)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if n := countProcs("sleep 4242"); n != 1 {
+		t.Fatalf("%d copies running after a manager restart", n)
+	}
+	if err := m2.Disable("execy"); err != nil {
+		t.Fatal(err)
+	}
+	if processAlive(st.PID) {
+		t.Fatal("Disable left the adopted copy running")
+	}
+}
+
+// A pid file naming a process that merely mentions the exec path (an editor,
+// a backup copy) is not adopted.
+func TestServiceDoesNotAdoptACommandLineLookalike(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	dir := plantServiceModule(t, base, "utilities", "lookalike", `{"exec":"service.sh"}`,
+		"#!/bin/sh\n"+countRun+"while true; do sleep 0.05; done\n")
+	if err := m.Enable("lookalike"); err != nil { // records it; stop it again
+		t.Fatal(err)
+	}
+	m.Stop("lookalike")
+	os.Remove(filepath.Join(dir, "runs.txt"))
+	other := exec.Command("sh", "-c", "sleep 30; :", filepath.Join(dir, "service.sh"))
+	other.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { killGroup(other.Process.Pid, syscall.SIGKILL); other.Wait() })
+	os.MkdirAll(filepath.Join(base, "services"), 0o755)
+	os.WriteFile(filepath.Join(base, "services", "lookalike.pid"),
+		[]byte(strconv.Itoa(other.Process.Pid)+"\n"), 0o644)
+
+	m2 := newTrackedServiceManager(t, base)
+	m2.StartAll()
+	waitUntil(t, "own copy started", 5*time.Second, func() bool {
+		return countLines(filepath.Join(dir, "runs.txt")) == 1
+	})
+	if st, _ := m2.runtimeStatus("lookalike"); st.PID == other.Process.Pid {
+		t.Fatal("adopted a process that only mentions the exec path")
+	}
+}
+
+// A service runs in its own session, as the leader of its own process group.
+func TestServiceRunsInItsOwnSession(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	plantServiceModule(t, base, "utilities", "sess", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nwhile true; do sleep 0.05; done\n")
+	if err := m.Start("sess"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "running", 5*time.Second, func() bool { return m.stateOf("sess") == "running" })
+	st, _ := m.runtimeStatus("sess")
+	id, ok := processIdentity(st.PID)
+	if !ok {
+		t.Fatalf("cannot read process %d", st.PID)
+	}
+	if id.sid != st.PID || id.pgid != st.PID {
+		t.Fatalf("service pid %d has session %d and group %d; it must lead both (Setsid)",
+			st.PID, id.sid, id.pgid)
 	}
 }

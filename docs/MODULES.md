@@ -122,8 +122,11 @@ is not running nothing trims it, so a chatty service's log grows). The module pa
   and is out of the manager's reach; do not do that.
 - Services keep running when the manager restarts (and across
   `restart-move.sh`, which does not restart the manager). The manager writes
-  `services/<id>.pid` and, when it starts, adopts a service that is still
-  running rather than starting a second copy.
+  `services/<id>.pid` (the pid and the process start time) and, when it
+  starts, adopts a service that is still that same process and still leads
+  its own session, rather than starting a second copy. A service may `exec`
+  its daemon; it stays the same process. An adopted service's exit code is
+  unknown, so its exit counts as a crash.
 
 **When it runs.** A first install through the manager switches the service
 on and starts it. An update that adds a service to a module that had none

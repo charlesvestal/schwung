@@ -14,7 +14,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -191,11 +190,18 @@ func (m *ServiceManager) Start(id string) error {
 	if d.Err != nil {
 		return d.Err
 	}
-	m.startDecl(d, 0, time.Time{})
+	m.startDecl(d, nil)
 	return nil
 }
 
-func (m *ServiceManager) startDecl(d *serviceDecl, adoptPID int, adoptSince time.Time) {
+// adoptee is a service still running from a previous manager.
+type adoptee struct {
+	pid   int
+	start string // process start time, from the pid file
+	since time.Time
+}
+
+func (m *ServiceManager) startDecl(d *serviceDecl, adopt *adoptee) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if r := m.runs[d.ID]; r != nil && !r.finished() {
@@ -208,7 +214,7 @@ func (m *ServiceManager) startDecl(d *serviceDecl, adoptPID int, adoptSince time
 	}
 	r := &serviceRun{decl: d, state: svcStarting, stopCh: make(chan struct{}), done: make(chan struct{})}
 	m.runs[d.ID] = r
-	go m.supervise(r, adoptPID, adoptSince)
+	go m.supervise(r, adopt)
 }
 
 // Stop stops a service and waits until it is gone. Not supervised: no-op.
@@ -284,7 +290,7 @@ const (
 	endDetached
 )
 
-func (m *ServiceManager) supervise(r *serviceRun, adoptPID int, adoptSince time.Time) {
+func (m *ServiceManager) supervise(r *serviceRun, adopt *adoptee) {
 	defer close(r.done)
 	backoff := m.backoffMin
 	quick := 0
@@ -292,11 +298,11 @@ func (m *ServiceManager) supervise(r *serviceRun, adoptPID int, adoptSince time.
 		var started time.Time
 		var end runEnd
 		var why string
-		if adoptPID > 0 {
-			started = adoptSince
-			m.setRunning(r, adoptPID, started)
-			end, why = m.watchAdopted(r, adoptPID)
-			adoptPID = 0
+		if adopt != nil {
+			started = adopt.since
+			m.setRunning(r, adopt.pid, started)
+			end, why = m.watchAdopted(r, adopt.pid, adopt.start)
+			adopt = nil
 		} else {
 			cmd, err := m.spawn(r.decl)
 			if err != nil {
@@ -447,7 +453,7 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	if m.onSpawn != nil {
 		m.onSpawn(cmd.Process.Pid)
 	}
-	if err := os.WriteFile(m.pidPath(d.ID), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644); err != nil {
+	if err := writeServicePIDFile(m.pidPath(d.ID), cmd.Process.Pid); err != nil {
 		m.logger.Warn("service pid file", "id", d.ID, "err", err)
 	}
 	return cmd, nil
@@ -484,7 +490,7 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 			// timeout. (A child that called setsid has its own group and is
 			// out of reach.)
 			if killGroup(pid, 0) == nil {
-				m.terminate(pid, exited)
+				m.terminate(pid, exited, "")
 			}
 			m.appendLog(r.decl.ID, "exited with code 0")
 			return endClean, ""
@@ -495,7 +501,7 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 		m.appendLog(r.decl.ID, "ended: "+ps.String())
 		return endCrash, ps.String()
 	case <-r.stopCh:
-		m.terminate(pid, exited)
+		m.terminate(pid, exited, "")
 		os.Remove(m.pidPath(r.decl.ID))
 		m.appendLog(r.decl.ID, "stopped")
 		return endStopped, ""
@@ -506,18 +512,18 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 
 // watchAdopted checks an adopted service every pollInterval. It is not the
 // manager's child, so its exit code is unknown and an exit counts as a crash.
-func (m *ServiceManager) watchAdopted(r *serviceRun, pid int) (runEnd, string) {
+func (m *ServiceManager) watchAdopted(r *serviceRun, pid int, start string) (runEnd, string) {
 	for {
 		select {
 		case <-m.clock.After(m.pollInterval):
-			if !isServiceProcess(pid, r.decl.ExecAbs) {
+			if !isServiceProcess(pid, start) {
 				os.Remove(m.pidPath(r.decl.ID))
 				killGroup(pid, syscall.SIGKILL)
 				m.appendLog(r.decl.ID, "ended (adopted; exit status unknown)")
 				return endCrash, "ended while adopted; exit status unknown"
 			}
 		case <-r.stopCh:
-			m.terminate(pid, nil)
+			m.terminate(pid, nil, start)
 			os.Remove(m.pidPath(r.decl.ID))
 			m.appendLog(r.decl.ID, "stopped")
 			return endStopped, ""
@@ -530,8 +536,8 @@ func (m *ServiceManager) watchAdopted(r *serviceRun, pid int) (runEnd, string) {
 // terminate sends SIGTERM to a service's process group and SIGKILL after
 // stopTimeout if anything in the group is still there. exited, when given, is
 // closed once the manager has reaped the group leader; without it (an adopted
-// service) the leader is checked by pid.
-func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}) {
+// service) the leader is checked by pid and start time.
+func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start string) {
 	if pgid <= 1 {
 		return
 	}
@@ -546,7 +552,7 @@ func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}) {
 			default:
 			}
 		} else {
-			leaderGone = syscall.Kill(pgid, 0) != nil || processCmdline(pgid) == ""
+			leaderGone = !isServiceProcess(pgid, start)
 		}
 		if leaderGone && killGroup(pgid, 0) != nil {
 			return
@@ -572,34 +578,24 @@ func killGroup(pgid int, sig syscall.Signal) error {
 	return syscall.Kill(-pgid, sig)
 }
 
-// isServiceProcess reports whether pid is alive and is running execAbs. The
-// command line check stops a pid that the kernel reused from being adopted.
-func isServiceProcess(pid int, execAbs string) bool {
-	if pid <= 0 || syscall.Kill(pid, 0) != nil {
-		return false
-	}
-	return strings.Contains(processCmdline(pid), execAbs)
-}
-
-// adoptablePID reads a service's pid file and returns the pid when that
-// process is alive and running the service's exec, with the time the pid file
-// was written. A stale pid file is removed.
-func (m *ServiceManager) adoptablePID(d *serviceDecl) (int, time.Time) {
+// adoptable reads a service's pid file and returns the process when it is
+// still the one that was started (same pid and start time) and still leads
+// its own session and group. A stale pid file is removed.
+func (m *ServiceManager) adoptable(d *serviceDecl) *adoptee {
 	path := m.pidPath(d.ID)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return 0, time.Time{}
+	if path == "" {
+		return nil
 	}
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if !isServiceProcess(pid, d.ExecAbs) {
+	pid, start, ok := readServicePIDFile(path)
+	if !ok || !isServiceProcess(pid, start) {
 		os.Remove(path)
-		return 0, time.Time{}
+		return nil
 	}
 	since := m.clock.Now()
 	if info, err := os.Stat(path); err == nil {
 		since = info.ModTime()
 	}
-	return pid, since
+	return &adoptee{pid: pid, start: start, since: since}
 }
 
 // StartAll runs once when the manager starts: adopt services still running
@@ -625,24 +621,24 @@ func (m *ServiceManager) StartAll() {
 			m.logger.Warn("service refused", "id", id, "err", d.Err)
 			continue
 		}
-		pid, since := m.adoptablePID(d)
-		if pid == 0 {
+		a := m.adoptable(d)
+		if a == nil {
 			continue
 		}
 		if recs[id].Enabled {
-			m.logger.Info("service adopted", "id", id, "pid", pid)
-			m.startDecl(d, pid, since)
+			m.logger.Info("service adopted", "id", id, "pid", a.pid)
+			m.startDecl(d, a)
 			continue
 		}
-		m.logger.Info("stopping a running service that is not enabled", "id", id, "pid", pid)
-		go func(id string, pid int) {
-			m.terminate(pid, nil)
+		m.logger.Info("stopping a running service that is not enabled", "id", id, "pid", a.pid)
+		go func(id string, a *adoptee) {
+			m.terminate(a.pid, nil, a.start)
 			os.Remove(m.pidPath(id))
-		}(id, pid)
+		}(id, a)
 	}
 	for id, d := range decls {
 		if d.Err == nil && recs[id].Enabled {
-			m.startDecl(d, 0, time.Time{}) // no-op for the adopted ones
+			m.startDecl(d, nil) // no-op for the adopted ones
 		}
 	}
 }
