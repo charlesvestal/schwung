@@ -59,14 +59,36 @@ func newTestServiceManager(t *testing.T, clk serviceClock) (*ServiceManager, str
 	if err := os.MkdirAll(base, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m := NewServiceManager(base, testLogger())
+	m := newTrackedServiceManager(t, base)
 	if clk != nil {
 		m.clock = clk
 	}
 	m.stopTimeout = 500 * time.Millisecond
 	m.pollInterval = 50 * time.Millisecond
-	t.Cleanup(func() { m.stopAllForTest() })
 	return m, base
+}
+
+// newTrackedServiceManager makes a ServiceManager whose every started process
+// group is killed when the test ends, pass or fail.
+func newTrackedServiceManager(t *testing.T, base string) *ServiceManager {
+	t.Helper()
+	m := NewServiceManager(base, testLogger())
+	var mu sync.Mutex
+	var pids []int
+	m.onSpawn = func(pid int) {
+		mu.Lock()
+		pids = append(pids, pid)
+		mu.Unlock()
+	}
+	t.Cleanup(func() {
+		m.stopAllForTest()
+		mu.Lock()
+		defer mu.Unlock()
+		for _, pid := range pids {
+			killGroup(pid, syscall.SIGKILL)
+		}
+	})
+	return m
 }
 
 func waitUntil(t *testing.T, what string, timeout time.Duration, cond func() bool) {

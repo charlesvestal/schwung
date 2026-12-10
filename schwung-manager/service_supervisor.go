@@ -65,6 +65,10 @@ type ServiceManager struct {
 	resetRun     time.Duration // a run this long resets the backoff
 	crashLimit   int
 
+	// onSpawn, when set, is told the pid of every process started. Tests use
+	// it to kill whatever they started, even when they fail.
+	onSpawn func(pid int)
+
 	mu       sync.Mutex
 	runs     map[string]*serviceRun
 	detached chan struct{}
@@ -422,6 +426,9 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	}
 	if warn != nil {
 		m.logger.Warn("service limits not fully applied", "id", d.ID, "err", warn)
+	}
+	if m.onSpawn != nil {
+		m.onSpawn(cmd.Process.Pid)
 	}
 	if err := os.WriteFile(m.pidPath(d.ID), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644); err != nil {
 		m.logger.Warn("service pid file", "id", d.ID, "err", err)

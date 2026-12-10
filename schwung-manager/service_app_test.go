@@ -14,9 +14,8 @@ import (
 func newServiceAPIApp(t *testing.T) (*App, http.Handler) {
 	t.Helper()
 	app, _ := newLoginTestApp(t)
-	app.services = NewServiceManager(app.basePath, testLogger())
+	app.services = newTrackedServiceManager(t, app.basePath)
 	app.services.stopTimeout = 500 * time.Millisecond
-	t.Cleanup(app.services.stopAllForTest)
 	mux := http.NewServeMux()
 	app.registerServiceRoutes(mux)
 	return app, buildHandler(app, mux, []string{"/data/UserData"})

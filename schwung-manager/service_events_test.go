@@ -102,9 +102,8 @@ func (rs *releaseServer) publish(t *testing.T, id, version string, withService b
 func newServicesApp(t *testing.T, catalog ...CatalogModule) *App {
 	t.Helper()
 	app := depsApp(t, catalog)
-	app.services = NewServiceManager(app.basePath, testLogger())
+	app.services = newTrackedServiceManager(t, app.basePath)
 	app.services.stopTimeout = 500 * time.Millisecond
-	t.Cleanup(app.services.stopAllForTest)
 	return app
 }
 
@@ -286,8 +285,7 @@ func TestServiceDisableAndEnable(t *testing.T) {
 	}
 
 	// A new manager (a reboot) does not start it.
-	next := NewServiceManager(app.basePath, testLogger())
-	t.Cleanup(next.stopAllForTest)
+	next := newTrackedServiceManager(t, app.basePath)
 	next.StartAll()
 	time.Sleep(150 * time.Millisecond)
 	if next.isSupervised("toggle") {
