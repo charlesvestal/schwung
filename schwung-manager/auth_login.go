@@ -42,7 +42,7 @@ func safeNext(s string) string {
 
 func (app *App) renderLogin(w http.ResponseWriter, r *http.Request, mode, next, message string) {
 	app.render(w, r, "login.html", map[string]any{
-		"Mode":    mode, // reload | start | code | unavailable
+		"Mode":    mode, // reload | code | unavailable
 		"Next":    next,
 		"Message": message,
 		"OffFile": app.auth.OffFile,
@@ -56,6 +56,9 @@ func (app *App) renderLogin(w http.ResponseWriter, r *http.Request, mode, next, 
 // with no token therefore reloads itself once from this address; that
 // request is same-site and carries the cookie. r=1 marks the reload so it
 // cannot loop.
+//
+// After that, like Move Manager's own page, opening the page asks Move for a
+// code: there is no separate "show code" step.
 func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.URL.Query().Get("next"))
 	g := app.auth
@@ -81,12 +84,20 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	app.renderLogin(w, r, "start", next, "")
+	// GET routes also answer HEAD, and a HEAD must not put a code on Move.
+	if r.Method == http.MethodHead {
+		return
+	}
+	app.showCode(w, r, next)
 }
 
-// handleLoginChallenge is POST /login/challenge: Move shows a code.
+// handleLoginChallenge is POST /login/challenge: "Show a new code".
 func (app *App) handleLoginChallenge(w http.ResponseWriter, r *http.Request) {
-	next := safeNext(r.FormValue("next"))
+	app.showCode(w, r, safeNext(r.FormValue("next")))
+}
+
+// showCode asks Move to show a code and renders the code form.
+func (app *App) showCode(w http.ResponseWriter, r *http.Request, next string) {
 	if err := app.auth.Client.RequestCode(r.Context()); err != nil {
 		app.logger.Warn("login: Move did not show a code", "err", err)
 		app.renderLogin(w, r, "unavailable", next, "")

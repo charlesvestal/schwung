@@ -62,7 +62,7 @@ func TestSafeNext(t *testing.T) {
 }
 
 func TestLoginReloadsOnceForLinksFromOtherSites(t *testing.T) {
-	app, _ := newLoginTestApp(t)
+	app, f := newLoginTestApp(t)
 	rec := httptest.NewRecorder()
 	app.handleLogin(rec, httptest.NewRequest("GET", "/login?next=%2Ffiles", nil))
 	body := rec.Body.String()
@@ -70,15 +70,31 @@ func TestLoginReloadsOnceForLinksFromOtherSites(t *testing.T) {
 		!strings.Contains(body, "/login?next=%2Ffiles&amp;r=1") {
 		t.Errorf("no one-time reload in:\n%s", body)
 	}
+	if n := f.challenges.Load(); n != 0 {
+		t.Errorf("the reload step asked Move for %d codes, want 0", n)
+	}
 
+	// The reloaded page asks Move for a code by itself, as Move Manager does.
 	rec = httptest.NewRecorder()
 	app.handleLogin(rec, httptest.NewRequest("GET", "/login?next=%2Ffiles&r=1", nil))
 	body = rec.Body.String()
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("reloaded a second time")
 	}
-	if !strings.Contains(body, "Show code on Move") {
-		t.Errorf("no code button in:\n%s", body)
+	if n := f.challenges.Load(); n != 1 {
+		t.Errorf("Move asked for %d codes, want 1", n)
+	}
+	if !strings.Contains(body, `name="code"`) {
+		t.Errorf("no code field in:\n%s", body)
+	}
+}
+
+func TestLoginHeadAsksForNoCode(t *testing.T) {
+	app, f := newLoginTestApp(t)
+	rec := httptest.NewRecorder()
+	app.handleLogin(rec, httptest.NewRequest("HEAD", "/login?r=1", nil))
+	if n := f.challenges.Load(); n != 0 {
+		t.Errorf("HEAD asked Move for %d codes, want 0", n)
 	}
 }
 
