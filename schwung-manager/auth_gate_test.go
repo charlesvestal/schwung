@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newTestGate(t *testing.T) (*AuthGate, *fakeMove) {
@@ -151,5 +152,47 @@ func TestAuthGateEscapeHatch(t *testing.T) {
 	}
 	if !g.Off() {
 		t.Error("Off() = false with the file present")
+	}
+}
+
+// If Move ever answers 200 for a token it never issued (a firmware that made
+// the version endpoint public, or trusts loopback), every junk token would
+// pass. The gate checks a random token too, and while Move accepts it, it
+// treats Move as unable to check sign-in.
+func TestAuthGateRefusesWhenMoveAcceptsAnyToken(t *testing.T) {
+	g, f := newTestGate(t)
+	clk := time.Unix(1_000_000, 0)
+	g.now = func() time.Time { return clk }
+	g.Cache = newTokenCache(5*time.Minute, 256, func() time.Time { return clk })
+	f.acceptAny.Store(true)
+
+	req := httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "junk")
+	if rec := serve(g, req, lan); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("junk token while Move accepts anything: status %d, want 503", rec.Code)
+	}
+	if f.probes.Load() != 1 {
+		t.Fatalf("probes = %d, want 1", f.probes.Load())
+	}
+	// The verdict is kept for 5 minutes: no probe per request.
+	req = httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "junk2")
+	serve(g, req, lan)
+	if f.probes.Load() != 1 {
+		t.Errorf("probed again within 5 minutes (%d probes)", f.probes.Load())
+	}
+
+	// Move is fixed; the next probe after 5 minutes lets real checks through.
+	f.acceptAny.Store(false)
+	clk = clk.Add(5*time.Minute + time.Second)
+	req = httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "good-token")
+	if rec := serve(g, req, lan); rec.Code != http.StatusOK {
+		t.Errorf("good token after Move recovered: status %d, want 200", rec.Code)
+	}
+	req = httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "junk3")
+	if rec := serve(g, req, lan); rec.Code != http.StatusUnauthorized {
+		t.Errorf("junk token after Move recovered: status %d, want 401", rec.Code)
 	}
 }

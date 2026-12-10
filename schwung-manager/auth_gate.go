@@ -3,6 +3,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +34,46 @@ type AuthGate struct {
 
 	asideMu   sync.Mutex
 	asideLast time.Time
+
+	probeMu     sync.Mutex
+	probeAt     time.Time
+	probeBad    bool // Move answered 200 for a random token
+	probeLogged bool
+}
+
+// moveProbeInterval is how long a probe's answer is kept.
+const moveProbeInterval = 5 * time.Minute
+
+// MoveChecksTokens reports whether Move's token check can be trusted: Move
+// must refuse a random token it never issued. It asks at most every
+// moveProbeInterval. While Move accepts the random token, sign-in is treated
+// as impossible to check, so a junk token cannot pass. A probe that gets no
+// clear answer changes nothing and is tried again on the next call.
+func (g *AuthGate) MoveChecksTokens(ctx context.Context) bool {
+	g.probeMu.Lock()
+	defer g.probeMu.Unlock()
+	now := g.now()
+	if !g.probeAt.IsZero() && now.Sub(g.probeAt) < moveProbeInterval {
+		return !g.probeBad
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return !g.probeBad
+	}
+	switch g.Client.Check(ctx, hex.EncodeToString(b)) {
+	case moveAuthValid:
+		g.probeBad, g.probeAt = true, now
+		if !g.probeLogged {
+			slog.Error("sign-in: Move accepted a random token, so it cannot check sign-in; network requests are refused until it stops")
+			g.probeLogged = true
+		}
+	case moveAuthInvalid:
+		if g.probeBad {
+			slog.Info("sign-in: Move refuses random tokens again")
+		}
+		g.probeBad, g.probeAt, g.probeLogged = false, now, false
+	}
+	return !g.probeBad
 }
 
 // moveScreenInterval is the least time between two screen hand-overs.
@@ -87,6 +130,9 @@ func (g *AuthGate) Allowed(ctx context.Context, token string) moveAuthStatus {
 	}
 	if g.Cache.valid(token) {
 		return moveAuthValid
+	}
+	if !g.MoveChecksTokens(ctx) {
+		return moveAuthUnavailable
 	}
 	st := g.Client.Check(ctx, token)
 	switch st {

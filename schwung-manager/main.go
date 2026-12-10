@@ -4360,6 +4360,10 @@ func main() {
 		auth:         NewAuthGate(NewMoveAuthClient(*moveAPI), filepath.Join(basePath, "manager_auth_off")),
 	}
 
+	// Check once at start that Move refuses a token it never issued; see
+	// MoveChecksTokens. Later checks happen on cache misses.
+	go app.auth.MoveChecksTokens(context.Background())
+
 	app.auth.ShowMoveScreen = func() {
 		if shm := app.control(); shm != nil {
 			shm.SetOpenToolCmd(openToolCmdShowMoveScreen)
