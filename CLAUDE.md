@@ -1911,6 +1911,54 @@ then update detection. `[Get more...]` and Global Settings → System →
 IP and a QR of `http://<ip>:7700`. The old on-device store module is retired
 (source kept for the standalone/sim host; not shipped).
 
+**schwung-manager requires Move Manager's sign-in** for every request from the
+network. It accepts Move's own cookie, `Ableton-Challenge-Response-Token` (30
+days, `SameSite=Strict`, host-only, so a sign-in at `move.local` also covers
+`move.local:7700`), checks it against `GET 127.0.0.1/api/v1/system/version`,
+and remembers a yes for 5 minutes. It also checks a random token at start and
+then at most every 5 minutes; while Move answers 200 to that, sign-in counts
+as uncheckable and is refused. `/login` runs Move's code-on-screen flow
+and sets that cookie. **A GET of `/login` asks Move for nothing** (an `<img>`
+could send it): the page posts to `/login/challenge` from its own script,
+which takes only a same-origin POST. At most one code every 10 s; per client,
+three wrong codes, then 30 s doubling to 15 min; at most 30 wrong codes an
+hour in all (`auth_throttle.go`). Once Move has shown a code, the manager tells the
+shadow UI to step aside (`open_tool_cmd = 2`, at most every 30 s, because
+`/login/challenge` needs no sign-in): a running Tool is parked, Schwung's
+screen is dismissed, so Move's own code is visible; the shim raises the shadow
+UI only for `open_tool_cmd == 1`. Requests from the device itself (127.0.0.1)
+skip both sign-in and CSRF: Pung Sync, `install.sh` over SSH and the shadow UI
+rely on that. A tool on the network sends the token as an
+`Ableton-Challenge-Response-Token` header and gets 401 JSON without it. **The
+token is not enough for a POST**: CSRF applies too, so a script also sends a
+`csrf_token` cookie and an `X-CSRF-Token` header with the same value (any
+value; the manager compares the two). A browser POST must also carry an
+`Origin` (or, without one, a `Referer`) of exactly `http://<Host>`: other
+ports on the Move are same-site and can read `csrf_token`. Sign-in runs
+before CSRF, so no body is read before sign-in; bodies are capped at 1 MB,
+except uploads (`body_limits.go`). **display-server listens on 127.0.0.1
+only**: with Mirror on it shows Move's screen, sign-in code included, so the
+network reaches it only through the manager's gated `/mirror`, `/stream-auto`
+and `/stream-e16`. The chain is `buildHandler` in `main.go`, tested end to end
+in `auth_wiring_test.go`.
+**Escape hatch:** `touch /data/UserData/schwung/manager_auth_off` over SSH
+switches sign-in off (every page then shows a banner). While it is on, the
+manager answers only its own names (`move.local`, `<hostname>.local`, its own
+IPs), against DNS rebinding. Design:
+`docs/plans/2026-12-10-manager-login-design.md`.
+
+**Security model: `ableton` is root, and the sign-in is the boundary.**
+Move, the shadow UI, schwung-manager and every module run as `ableton`, and
+anything running as `ableton` can become root by design: `schwung-heal`
+installs a staged `bin/schwung-heal.new`, the `/data` shim, and a tool's
+`bin/heal.new` as setuid root, because web updates and standalone tools need
+that. So a module you install can reach root, and so can anyone who can write
+`/data/UserData`. A Move sign-in token is full control too: it can add an SSH
+key through Move Manager's `/api/v1/ssh`. Don't add per-path write blocks to
+the manager as a defense: a signed-in user can reach the same paths by
+installing a module or adding a key. Narrowing this for real means signing
+what `schwung-heal` installs, which is a separate decision.
+
 Catalog: `https://raw.githubusercontent.com/charlesvestal/schwung/main/module-catalog.json`.
 
 **The catalog is served from an UNTIMED disk cache when the fetch fails, and

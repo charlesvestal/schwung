@@ -14991,6 +14991,63 @@ function leaveGlobalSettings() {
     if (typeof shadow_request_exit === "function") shadow_request_exit();
 }
 
+/*
+ * Hand the screen to Move so it can show a sign-in code.
+ *
+ * The web manager's login asks Move to draw a 6-digit code on the OLED. Move
+ * draws it, but nobody can read it while Schwung owns the screen. So the
+ * manager sets open_tool_cmd = 2 just before it asks, and this steps aside
+ * the way a user would:
+ *
+ *   - a module that keeps its JS alive while suspended (suspend_keeps_js,
+ *     e.g. TB-3PO) is parked with suspendOvertakeMode(), which puts it in
+ *     suspendedOvertakes and returns to Move itself. This is checked first,
+ *     as the Tools-menu flag path does: hideToolOvertake() would drop its
+ *     callbacks and stop it;
+ *   - any other running Tool is parked with hideToolOvertake(), as its own
+ *     Hide does: the DSP and session stay, and it is relaunched from the
+ *     Tools menu;
+ *   - any other overtake module is suspended with suspendOvertakeMode(),
+ *     which returns to Move by itself (after its LED clear), so no second
+ *     exit here;
+ *   - otherwise the shadow UI leaves with shadow_request_exit(), the same
+ *     one-statement exit a dismiss uses;
+ *   - if Schwung is not on screen, there is nothing to do.
+ *
+ * Returns what it did, for the log and tests/host/test_step_aside_for_move_code.sh.
+ */
+function stepAsideForMoveCode() {
+    const onScreen = typeof shadow_get_display_mode !== "function" ||
+                     shadow_get_display_mode() === 1;
+    if (!onScreen) return "none";
+
+    /* Speak first: announce() is silent once the screen is Move's. */
+    announce("Showing Move's screen for a sign-in code");
+
+    /* Settings may sit over a Tool; that Tool is parked below, so Back must
+     * not try to return to it later. */
+    globalSettingsReturnView = -1;
+
+    let did = "exit";
+    if (overtakeModuleLoaded && overtakeModuleCallbacks && !overtakeExitPending) {
+        if (overtakeSuspendKeepsJs) {
+            suspendOvertakeMode();
+            needsRedraw = true;
+            return "suspended_overtake";
+        } else if (toolOvertakeActive) {
+            hideToolOvertake();
+            did = "hid_tool";
+        } else {
+            suspendOvertakeMode();
+            needsRedraw = true;
+            return "suspended_overtake";
+        }
+    }
+    if (typeof shadow_request_exit === "function") shadow_request_exit();
+    needsRedraw = true;
+    return did;
+}
+
 function enterGlobalSettingsGrid(restorePageName) {
     /* Captured BEFORE enterParamPages moves the view off the Tool. */
     globalSettingsReturnView =
@@ -30109,9 +30166,13 @@ globalThis.tick = function() {
         }
     }
 
-    /* Check for open-in-tool command from web UI */
+    /* Check for a command from the web UI: 1 = open a file in a tool,
+     * 2 = show Move's screen (sign-in code). */
     if (typeof shadow_get_open_tool_cmd === "function") {
         const toolCmd = shadow_get_open_tool_cmd();
+        if (toolCmd === 2) {
+            debugLog("open_tool_cmd: show Move's screen: " + stepAsideForMoveCode());
+        }
         if (toolCmd === 1) {
             const cmdJson = host_read_file("/data/UserData/schwung/open_tool_cmd.json");
             if (cmdJson) {

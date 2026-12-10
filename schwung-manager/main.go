@@ -1076,6 +1076,17 @@ func loadTemplates() (templateMap, error) {
 		short := filepath.Base(page)
 		m[short] = t
 	}
+	// Standalone pages have their own full HTML and no site navigation, so
+	// they are not cloned from the base layout. The login page is one: a
+	// visitor who is not signed in must not see links into the manager.
+	for _, page := range []string{"templates/login.html"} {
+		t, err := template.New("").Funcs(funcMap).ParseFS(templatesFS, page)
+		if err != nil {
+			return nil, fmt.Errorf("parsing %s: %w", page, err)
+		}
+		m[filepath.Base(page)] = t
+	}
+
 	return m, nil
 }
 
@@ -1112,6 +1123,7 @@ type App struct {
 	upgradeStatus string          // current upgrade step (empty = not upgrading)
 	downloadJobs  map[string]*downloadJob
 	downloadMu    sync.Mutex
+	auth          *AuthGate // Move Manager sign-in; nil only in tests that do not need it
 }
 
 // channel returns the manager's current channel preference, safe on a
@@ -1137,6 +1149,8 @@ func (app *App) render(w http.ResponseWriter, r *http.Request, name string, data
 	// Every page that names a channel or hints at a beta asks this first;
 	// the feature is hidden unless manager-config.json switches it on.
 	data["BetaEnabled"] = app.channelPref.Enabled()
+	// While the escape hatch is on, every page says so.
+	data["AuthOff"] = app.auth != nil && app.auth.Off()
 	// Inject mirror enabled state for nav bar.
 	if shm := app.control(); shm != nil {
 		data["MirrorEnabled"] = shm.DisplayMirror()
@@ -1894,11 +1908,10 @@ const (
 )
 
 func (app *App) moduleRedirect(w http.ResponseWriter, r *http.Request, id, flash, kind string) {
-	// Where the form said it came from. This is the only reliable signal we
-	// have: every response sets `Referrer-Policy: no-referrer`, so the Referer
-	// below is ALWAYS empty and the fallback fired every time -- which is why
-	// installing from the module list dumped you on the module's detail page
-	// instead of leaving you where you were.
+	// Where the form said it came from. This comes first: the Referer used
+	// to be always empty (the policy was no-referrer), and relying on it is
+	// how installing from the module list once dumped you on the module's
+	// detail page instead of leaving you where you were.
 	dest := safeReturnTo(r.FormValue("return_to"))
 	if dest == "" {
 		// A Referer is an absolute URL when it is sent at all, so reduce it to
@@ -2645,7 +2658,7 @@ func (app *App) handleFiles(w http.ResponseWriter, r *http.Request) {
 func (app *App) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	// Ensure multipart is parsed for drag-drop uploads.
 	if r.MultipartForm == nil {
-		r.ParseMultipartForm(64 << 20)
+		r.ParseMultipartForm(multipartMemory)
 	}
 	dest := r.FormValue("path")
 	if dest == "" {
@@ -4153,7 +4166,7 @@ func (app *App) handleAPIOpenInTool(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if shm := app.control(); shm != nil {
-		shm.SetOpenToolCmd(1)
+		shm.SetOpenToolCmd(openToolCmdOpen)
 	} else {
 		app.logger.Warn("open-in-tool: shared memory not available, tool command may not be delivered")
 	}
@@ -4246,6 +4259,24 @@ func (app *App) handleModuleWebUIAsset(w http.ResponseWriter, r *http.Request) {
 // Main
 // ---------------------------------------------------------------------------
 
+// buildHandler wraps the routes in the middleware chain. Outermost first:
+// SecurityHeaders, sign-in, body limits, CSRF, path checks, routes.
+//
+// Sign-in comes before CSRF so that no body is read for a request that is
+// not signed in: CSRF may parse a form to find its token. /login and /static
+// are exempt from sign-in, so CSRF still runs for them and the login page's
+// GET gets its csrf_token cookie. WebSocket paths bypass CSRF (upgrades don't
+// carry tokens). auth_wiring_test.go drives this chain end to end.
+func buildHandler(app *App, mux http.Handler, allowedRoots []string) http.Handler {
+	handler := mux
+	handler = middleware.PathTraversalProtection(allowedRoots)(handler)
+	handler = middleware.CSRFProtectionWithExemptions(handler, []string{"/ws/"})
+	handler = limitBodies(handler)
+	handler = app.auth.Middleware(handler)
+	handler = middleware.SecurityHeaders(handler)
+	return handler
+}
+
 func main() {
 	// Move's /tmp is on the root filesystem which is nearly always full.
 	// Go's multipart parser writes temp files to os.TempDir() (/tmp by default),
@@ -4267,6 +4298,7 @@ func main() {
 		"Override the release-metadata.json URL (default: the catalog site). "+
 			"Lets update detection be exercised against a fixture.")
 	displayBackend := flag.String("display-backend", "127.0.0.1:7681", "Address of display server")
+	moveAPI := flag.String("move-api", "http://127.0.0.1", "Move Manager's API, for sign-in")
 	// Deprecated flags — accepted but ignored for backwards compatibility with old entrypoints.
 	flag.String("move-backend", "", "(deprecated, ignored)")
 	flag.String("schwung-host", "", "(deprecated, ignored)")
@@ -4328,6 +4360,17 @@ func main() {
 		perfShm:      perfShm,
 		cpuSampler:   newCPUSampler(),
 		downloadJobs: make(map[string]*downloadJob),
+		auth:         NewAuthGate(NewMoveAuthClient(*moveAPI), filepath.Join(basePath, "manager_auth_off")),
+	}
+
+	// Check once at start that Move refuses a token it never issued; see
+	// MoveChecksTokens. Later checks happen on cache misses.
+	go app.auth.MoveChecksTokens(context.Background())
+
+	app.auth.ShowMoveScreen = func() {
+		if shm := app.control(); shm != nil {
+			shm.SetOpenToolCmd(openToolCmdShowMoveScreen)
+		}
 	}
 
 	// Clear any stale upgrade_status from a previous upgrade that
@@ -4356,6 +4399,11 @@ func main() {
 
 	// Home.
 	mux.HandleFunc("GET /{$}", app.handleHome)
+
+	// Sign-in (Move Manager's code flow). Exempt from the gate itself.
+	mux.HandleFunc("GET /login", app.handleLogin)
+	mux.HandleFunc("POST /login/challenge", app.handleLoginChallenge)
+	mux.HandleFunc("POST /login/code", app.handleLoginCode)
 
 	// Modules.
 	mux.HandleFunc("GET /modules", app.handleModules)
@@ -4482,8 +4530,9 @@ func main() {
 		},
 	}
 	// /mirror is the manager's own page (static/mirror.html): the screen plus
-	// the control surface, over ONE display-server stream. display-server's
-	// built-in page still answers on :7681 for anything that goes there.
+	// the control surface, over ONE display-server stream. display-server
+	// listens on 127.0.0.1 only, so its built-in page on :7681 answers only
+	// on the device; from the network every stream goes through here.
 	mux.HandleFunc("GET /mirror", app.handleMirror)
 	mux.HandleFunc("GET /mirror/", app.handleMirror)
 	// THE STREAMS ARE ENDLESS, so the server WriteTimeout (60 s) must not apply
@@ -4499,13 +4548,7 @@ func main() {
 	// screen on /mirror while an E16 is live.
 	mux.Handle("GET /stream-e16", streamProxy)
 
-	// Apply middleware.  WebSocket paths bypass CSRF (upgrades don't carry tokens).
-	// SecurityHeaders runs outermost so headers are set even on responses
-	// generated by inner middleware (e.g. CSRF rejections).
-	var handler http.Handler = mux
-	handler = middleware.PathTraversalProtection(allowedRoots)(handler)
-	handler = middleware.CSRFProtectionWithExemptions(handler, []string{"/ws/"})
-	handler = middleware.SecurityHeaders(handler)
+	handler := buildHandler(app, mux, allowedRoots)
 
 	// Never bind port 80 — old entrypoints may pass -port 80 but we must not
 	// interfere with stock MoveWebService.

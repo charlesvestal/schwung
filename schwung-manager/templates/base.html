@@ -29,6 +29,15 @@
     <a href="#main-content" class="skip-link">Skip to main content</a>
 
     {{if needsRepair}}{{template "repair_banner" .}}{{end}}
+    {{if .AuthOff}}
+    <div class="repair-banner" role="alert">
+        <div class="repair-banner-inner">
+            <strong>Sign-in is switched off.</strong>
+            Anyone on your network can use Schwung Manager. Delete
+            <code>/data/UserData/schwung/manager_auth_off</code> to switch it back on.
+        </div>
+    </div>
+    {{end}}
 
     <header>
         <div class="header-inner">

@@ -196,7 +196,8 @@ shared memory. All three layouts are stable contracts:
 - **`/dev/shm/schwung-display-live`** (1024 bytes): the screen in
   `js_display_pack` format — 8 pages × 128 columns, bit 0 the topmost pixel of
   each page. `display-server` streams whatever is written there on its live
-  view (port 7681), so a program that copies each packed frame into it is
+  view (port 7681 on the device only; browsers reach it through
+  schwung-manager's `/mirror`), so a program that copies each packed frame into it is
   visible in the web viewer and screenshot tools exactly as shadow_ui is.
 - **`/dev/shm/schwung-midi-inject`**: the MIDI inject ring
   (`shadow_midi_inject_t`, the bounded MPSC queue in
