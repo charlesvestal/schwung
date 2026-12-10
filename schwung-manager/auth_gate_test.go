@@ -1,0 +1,155 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newTestGate(t *testing.T) (*AuthGate, *fakeMove) {
+	t.Helper()
+	f, s := newFakeMove(t)
+	g := NewAuthGate(NewMoveAuthClient(s.URL), filepath.Join(t.TempDir(), "manager_auth_off"))
+	return g, f
+}
+
+var okHandler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	w.Write([]byte("ok"))
+})
+
+// serve runs one request through the gate from the given address.
+func serve(g *AuthGate, req *http.Request, remote string) *httptest.ResponseRecorder {
+	req.RemoteAddr = remote
+	rec := httptest.NewRecorder()
+	g.Middleware(okHandler).ServeHTTP(rec, req)
+	return rec
+}
+
+const lan = "192.168.1.50:51000"
+
+func TestAuthGateLocalIsExempt(t *testing.T) {
+	g, _ := newTestGate(t)
+	for _, addr := range []string{"127.0.0.1:5000", "[::1]:5000"} {
+		rec := serve(g, httptest.NewRequest("GET", "/files", nil), addr)
+		if rec.Code != 200 {
+			t.Errorf("%s: status %d, want 200", addr, rec.Code)
+		}
+	}
+}
+
+func TestAuthGateForwardedHeaderIsNotLocal(t *testing.T) {
+	g, _ := newTestGate(t)
+	req := httptest.NewRequest("GET", "/files", nil)
+	req.Header.Set("X-Forwarded-For", "127.0.0.1")
+	if rec := serve(g, req, lan); rec.Code == 200 {
+		t.Error("X-Forwarded-For made a network request look local")
+	}
+}
+
+func TestAuthGateExemptPaths(t *testing.T) {
+	g, _ := newTestGate(t)
+	for _, p := range []string{"/login", "/login/code", "/static/style.css"} {
+		if rec := serve(g, httptest.NewRequest("GET", p, nil), lan); rec.Code != 200 {
+			t.Errorf("%s: status %d, want 200", p, rec.Code)
+		}
+	}
+}
+
+func TestAuthGateBrowserRedirect(t *testing.T) {
+	g, _ := newTestGate(t)
+	rec := serve(g, httptest.NewRequest("GET", "/files?path=/data/UserData", nil), lan)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status %d, want 303", rec.Code)
+	}
+	want := "/login?next=%2Ffiles%3Fpath%3D%2Fdata%2FUserData"
+	if loc := rec.Header().Get("Location"); loc != want {
+		t.Errorf("Location %q, want %q", loc, want)
+	}
+
+	rec = serve(g, httptest.NewRequest("POST", "/files/delete", nil), lan)
+	if loc := rec.Header().Get("Location"); loc != "/login?next=%2F" {
+		t.Errorf("POST Location %q, want /login?next=%%2F", loc)
+	}
+}
+
+func TestAuthGateAPIGets401(t *testing.T) {
+	g, _ := newTestGate(t)
+	for _, p := range []string{"/api/modules", "/ws/remote-ui"} {
+		rec := serve(g, httptest.NewRequest("GET", p, nil), lan)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s: status %d, want 401", p, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+			t.Errorf("%s: Content-Type %q, want JSON", p, ct)
+		}
+	}
+}
+
+func TestAuthGateHtmxRedirect(t *testing.T) {
+	g, _ := newTestGate(t)
+	req := httptest.NewRequest("GET", "/modules", nil)
+	req.Header.Set("HX-Request", "true")
+	rec := serve(g, req, lan)
+	if rec.Code != http.StatusUnauthorized || rec.Header().Get("HX-Redirect") == "" {
+		t.Errorf("htmx: status %d, HX-Redirect %q", rec.Code, rec.Header().Get("HX-Redirect"))
+	}
+}
+
+func TestAuthGateValidTokenAndCache(t *testing.T) {
+	g, f := newTestGate(t)
+
+	req := httptest.NewRequest("GET", "/files", nil)
+	req.AddCookie(&http.Cookie{Name: moveTokenCookie, Value: "good-token"})
+	if rec := serve(g, req, lan); rec.Code != 200 {
+		t.Fatalf("cookie: status %d, want 200", rec.Code)
+	}
+
+	req = httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "good-token")
+	if rec := serve(g, req, lan); rec.Code != 200 {
+		t.Fatalf("header: status %d, want 200", rec.Code)
+	}
+	if n := f.checks.Load(); n != 1 {
+		t.Errorf("Move asked %d times, want 1 (second answer from the cache)", n)
+	}
+
+	req = httptest.NewRequest("GET", "/files", nil)
+	req.AddCookie(&http.Cookie{Name: moveTokenCookie, Value: "bad-token"})
+	if rec := serve(g, req, lan); rec.Code != http.StatusSeeOther {
+		t.Errorf("bad token: status %d, want 303", rec.Code)
+	}
+}
+
+func TestAuthGateMoveUnavailable(t *testing.T) {
+	g, f := newTestGate(t)
+	f.broken.Store(true)
+
+	req := httptest.NewRequest("GET", "/api/modules", nil)
+	req.Header.Set(moveTokenCookie, "good-token")
+	if rec := serve(g, req, lan); rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("API: status %d, want 503", rec.Code)
+	}
+
+	req = httptest.NewRequest("GET", "/files", nil)
+	req.AddCookie(&http.Cookie{Name: moveTokenCookie, Value: "good-token"})
+	rec := serve(g, req, lan)
+	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+		t.Errorf("browser: status %d, Location %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestAuthGateEscapeHatch(t *testing.T) {
+	g, _ := newTestGate(t)
+	if err := os.WriteFile(g.OffFile, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if rec := serve(g, httptest.NewRequest("GET", "/files", nil), lan); rec.Code != 200 {
+		t.Errorf("escape hatch on: status %d, want 200", rec.Code)
+	}
+	if !g.Off() {
+		t.Error("Off() = false with the file present")
+	}
+}
