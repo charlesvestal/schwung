@@ -99,8 +99,11 @@ supervises it:
   `SCHWUNG_MODULE_ID` in its environment. There is no `HOME`.
 - **The manager sets the limits, not the module**: normal scheduling (never
   realtime), nice 10, CPU cores 0-2 (core 3 runs the audio callback), idle I/O
-  priority. Children your service starts inherit them. Do not try to raise
-  them; a service is not part of the audio path and must not compete with it.
+  priority. Children your service starts inherit them. The service also gets
+  `RLIMIT_NICE` and `RLIMIT_RTPRIO` limits, so it cannot raise its priority
+  or become realtime. The CPU affinity is advisory: nothing stops a service
+  moving itself to core 3, and it must not. A service is not part of the
+  audio path and must not compete with it.
 - stdout and stderr are appended to
   `/data/UserData/schwung/services/<id>.log`. Past 1 MB the manager cuts it to
   its last 256 KB (checked at each start and once a minute; while the manager

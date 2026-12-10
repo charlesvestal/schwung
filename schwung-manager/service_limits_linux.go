@@ -25,10 +25,42 @@ const (
 // upgrade has replaced the file on disk.
 func selfExecutable() string { return "/proc/self/exe" }
 
+// Not in package syscall for every arch; the numbers are the same on arm64
+// and amd64.
+const (
+	rlimitNice   = 13
+	rlimitRTPrio = 14
+)
+
 // applyOwnServiceLimits is run by the service launcher on itself, just before
-// it execs the service: normal scheduling, nice 10, cores 0-2, idle I/O.
+// it execs the service: normal scheduling, nice 10, cores 0-2, idle I/O, and
+// rlimits that keep it there. RLIMIT_NICE at most 10 means it can never go
+// below nice 10, and RLIMIT_RTPRIO 0 means it can never make itself realtime (the
+// service runs as ableton, without CAP_SYS_NICE, so both bind). CPU affinity
+// has no such limit: a service could move itself to core 3, and nothing short
+// of cgroups stops it.
 func applyOwnServiceLimits() error {
-	return applyServiceLimits(syscall.Gettid())
+	errs := []error{applyServiceLimits(syscall.Gettid())}
+	if err := lowerRlimit(rlimitNice, 20-serviceNice); err != nil {
+		errs = append(errs, fmt.Errorf("RLIMIT_NICE: %w", err))
+	}
+	if err := lowerRlimit(rlimitRTPrio, 0); err != nil {
+		errs = append(errs, fmt.Errorf("RLIMIT_RTPRIO: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
+// lowerRlimit caps a limit at max, never raising it: an unprivileged process
+// may lower its hard limit but not raise it, and the default RLIMIT_NICE of 0
+// is already stricter than 10.
+func lowerRlimit(resource int, max uint64) error {
+	var r syscall.Rlimit
+	if err := syscall.Getrlimit(resource, &r); err != nil {
+		return err
+	}
+	r.Max = min(r.Max, max)
+	r.Cur = min(r.Cur, r.Max)
+	return syscall.Setrlimit(resource, &r)
 }
 
 // applyServiceLimits sets normal scheduling, nice 10, cores 0-2 and idle I/O

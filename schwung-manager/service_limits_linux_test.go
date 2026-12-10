@@ -75,6 +75,32 @@ while true; do sleep 0.05; done
 			}
 		})
 	}
+
+	// A service cannot make itself realtime or raise its priority again.
+	limits, _ := os.ReadFile(fmt.Sprintf("/proc/%d/limits", st.PID))
+	for _, want := range []string{"Max nice priority", "Max realtime priority"} {
+		var line string
+		for _, l := range strings.Split(string(limits), "\n") {
+			if strings.HasPrefix(l, want) {
+				line = l
+			}
+		}
+		// At most 10 for nice (the default 0 is stricter), 0 for realtime.
+		f := strings.Fields(strings.TrimPrefix(line, want))
+		ceiling := 0
+		if want == "Max nice priority" {
+			ceiling = 20 - serviceNice
+		}
+		if len(f) < 2 {
+			t.Fatalf("%s: %q", want, line)
+		}
+		for _, v := range f[:2] {
+			n, err := strconv.Atoi(v)
+			if err != nil || n > ceiling {
+				t.Errorf("%s = %q, want both at most %d", want, line, ceiling)
+			}
+		}
+	}
 }
 
 type taskLimits struct {
