@@ -1,0 +1,89 @@
+//go:build linux
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"time"
+)
+
+// startStranger starts a session leader that is not a service, and writes a
+// pid file for service id naming it, with its real start time.
+func startStranger(t *testing.T, base, id string) *exec.Cmd {
+	t.Helper()
+	c := exec.Command("sleep", "60")
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	os.MkdirAll(filepath.Join(base, "services"), 0o755)
+	if err := writeServicePIDFile(filepath.Join(base, "services", id+".pid"), c.Process.Pid); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// A pid file naming a process the manager did not start (any session leader
+// the manager could signal) is neither adopted nor killed.
+func TestServiceSpoofedPIDFileIsNotAdopted(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	plantServiceModule(t, base, "utilities", "spoof", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nwhile true; do sleep 0.05; done\n")
+	enableRecord(t, base, "spoof")
+	victim := startStranger(t, base, "spoof")
+	m.StartAll()
+	waitUntil(t, "own copy", 5*time.Second, func() bool { return m.stateOf("spoof") == svcRunning })
+	if st, _ := m.runtimeStatus("spoof"); st.PID == victim.Process.Pid {
+		t.Fatal("adopted a process the manager never started")
+	}
+	if err := m.Disable("spoof"); err != nil {
+		t.Fatal(err)
+	}
+	if !processAlive(victim.Process.Pid) {
+		t.Fatal("Disable killed a process the manager never started")
+	}
+}
+
+// With no record, startup stops a still-running service that is not enabled,
+// but not a stranger named by its pid file.
+func TestServiceSpoofedPIDFileIsNotKilledAtStartup(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	plantServiceModule(t, base, "utilities", "spoof", `{"exec":"service.sh"}`, "#!/bin/sh\nexit 0\n")
+	victim := startStranger(t, base, "spoof")
+	m.StartAll()
+	time.Sleep(700 * time.Millisecond)
+	if !processAlive(victim.Process.Pid) {
+		t.Fatal("startup killed a process the manager never started")
+	}
+}
+
+// A real service from an earlier manager carries its id in its environment
+// and is recognised.
+func TestServiceOwnershipReadsEnvironment(t *testing.T) {
+	c := exec.Command("sleep", "60")
+	c.Env = []string{"PATH=/usr/bin:/bin", "SCHWUNG_MODULE_ID=mine"}
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	uid := uint32(os.Getuid())
+	if !processBelongsToService(c.Process.Pid, "mine", uid) {
+		t.Error("own service not recognised")
+	}
+	if processBelongsToService(c.Process.Pid, "min", uid) || processBelongsToService(c.Process.Pid, "mine2", uid) {
+		t.Error("matched another id")
+	}
+	if processBelongsToService(c.Process.Pid, "mine", uid+1) {
+		t.Error("matched another uid")
+	}
+	if processBelongsToService(os.Getpid(), "mine", uid) {
+		t.Errorf("the test process (pid %d) was taken for a service", os.Getpid())
+	}
+	_ = fmt.Sprint
+}

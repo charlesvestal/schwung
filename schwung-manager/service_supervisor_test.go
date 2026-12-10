@@ -335,6 +335,7 @@ func startDetachedService(t *testing.T, base, id, execAbs string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.Command(execAbs)
 	cmd.Dir = filepath.Dir(execAbs)
+	cmd.Env = []string{"PATH=" + servicePATH, "SCHWUNG_MODULE_ID=" + id}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

@@ -43,3 +43,7 @@ func processIdentity(pid int) (procIdentity, bool) {
 	return procIdentity{start: strings.Join(f[:5], " "), sid: sid, pgid: pgid,
 		zombie: strings.HasPrefix(f[5], "Z")}, true
 }
+
+// processBelongsToService cannot read another process's environment here;
+// the start-time and session checks are all there is.
+func processBelongsToService(pid int, id string, uid uint32) bool { return true }

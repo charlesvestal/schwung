@@ -127,8 +127,11 @@ is not running nothing trims it, so a chatty service's log grows). The module pa
 - Services keep running when the manager restarts (and across
   `restart-move.sh`, which does not restart the manager). The manager writes
   `services/<id>.pid` (the pid and the process start time) and, when it
-  starts, adopts a service that is still that same process and still leads
-  its own session, rather than starting a second copy. A service may `exec`
+  starts, adopts a service that is still that same process, still leads its
+  own session, runs as the service user and has `SCHWUNG_MODULE_ID` set to
+  its id, rather than starting a second copy. Nothing else named by a pid
+  file is adopted or signalled. Do not unset `SCHWUNG_MODULE_ID` before you
+  exec your daemon. A service may `exec`
   its daemon; it stays the same process. An adopted service's exit code is
   unknown, so its exit counts as a crash.
 

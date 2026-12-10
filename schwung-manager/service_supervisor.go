@@ -513,7 +513,7 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 			// timeout. (A child that called setsid has its own group and is
 			// out of reach.)
 			if killGroup(pid, 0) == nil {
-				m.terminate(pid, exited, "")
+				m.terminate(pid, exited, "", r.decl.ID)
 			}
 			m.appendLog(r.decl.ID, "exited with code 0")
 			return endClean, ""
@@ -524,7 +524,7 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 		m.appendLog(r.decl.ID, "ended: "+ps.String())
 		return endCrash, ps.String()
 	case <-r.stopCh:
-		m.terminate(pid, exited, "")
+		m.terminate(pid, exited, "", r.decl.ID)
 		os.Remove(m.pidPath(r.decl.ID))
 		m.appendLog(r.decl.ID, "stopped")
 		return endStopped, ""
@@ -539,14 +539,14 @@ func (m *ServiceManager) watchAdopted(r *serviceRun, pid int, start string) (run
 	for {
 		select {
 		case <-m.clock.After(m.pollInterval):
-			if !isServiceProcess(pid, start) {
+			if !m.ownsProcess(pid, start, r.decl.ID) {
 				os.Remove(m.pidPath(r.decl.ID))
 				killGroup(pid, syscall.SIGKILL)
 				m.appendLog(r.decl.ID, "ended (adopted; exit status unknown)")
 				return endCrash, "ended while adopted; exit status unknown"
 			}
 		case <-r.stopCh:
-			m.terminate(pid, nil, start)
+			m.terminate(pid, nil, start, r.decl.ID)
 			os.Remove(m.pidPath(r.decl.ID))
 			m.appendLog(r.decl.ID, "stopped")
 			return endStopped, ""
@@ -560,8 +560,13 @@ func (m *ServiceManager) watchAdopted(r *serviceRun, pid int, start string) (run
 // stopTimeout if anything in the group is still there. exited, when given, is
 // closed once the manager has reaped the group leader; without it (an adopted
 // service) the leader is checked by pid and start time.
-func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start string) {
+func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start, id string) {
 	if pgid <= 1 {
+		return
+	}
+	// A process the manager did not start is signalled only while it is
+	// still, provably, this service.
+	if exited == nil && !m.ownsProcess(pgid, start, id) {
 		return
 	}
 	leaderAlive := func() bool {
@@ -573,11 +578,14 @@ func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start strin
 				return true // our child, not yet reaped, so its pid is still ours
 			}
 		}
-		return isServiceProcess(pgid, start)
+		return m.ownsProcess(pgid, start, id)
 	}
 	// The group, and the leader by pid as well: if the leader somehow is not
 	// a group leader, the group signal misses it.
 	signal := func(sig syscall.Signal) {
+		if exited == nil && !leaderAlive() {
+			return
+		}
 		killGroup(pgid, sig)
 		if leaderAlive() {
 			syscall.Kill(pgid, sig)
@@ -614,6 +622,21 @@ func killGroup(pgid int, sig syscall.Signal) error {
 	return syscall.Kill(-pgid, sig)
 }
 
+// ownsProcess reports whether pid is still the process started at `start`,
+// leading its own session, running as the service user, with this service's
+// id in its environment (the last two on Linux).
+func (m *ServiceManager) ownsProcess(pid int, start, id string) bool {
+	return isServiceProcess(pid, start) && processBelongsToService(pid, id, serviceUID())
+}
+
+// serviceUID is the uid services run as.
+func serviceUID() uint32 {
+	if cred, err := serviceCredential(); err == nil && cred != nil {
+		return cred.Uid
+	}
+	return uint32(os.Getuid())
+}
+
 // adoptable reads a service's pid file and returns the process when it is
 // still the one that was started (same pid and start time) and still leads
 // its own session and group. A stale pid file is removed.
@@ -623,7 +646,7 @@ func (m *ServiceManager) adoptable(d *serviceDecl) *adoptee {
 		return nil
 	}
 	pid, start, ok := readServicePIDFile(path)
-	if !ok || !isServiceProcess(pid, start) {
+	if !ok || !m.ownsProcess(pid, start, d.ID) {
 		os.Remove(path)
 		return nil
 	}
@@ -668,7 +691,7 @@ func (m *ServiceManager) StartAll() {
 		}
 		m.logger.Info("stopping a running service that is not enabled", "id", id, "pid", a.pid)
 		go func(id string, a *adoptee) {
-			m.terminate(a.pid, nil, a.start)
+			m.terminate(a.pid, nil, a.start, id)
 			os.Remove(m.pidPath(id))
 		}(id, a)
 	}

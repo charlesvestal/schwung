@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -114,4 +115,42 @@ func processIdentity(pid int) (procIdentity, bool) {
 	pgid, _ := strconv.Atoi(f[2])
 	sid, _ := strconv.Atoi(f[3])
 	return procIdentity{start: f[19], sid: sid, pgid: pgid, zombie: f[0] == "Z" || f[0] == "X"}, true
+}
+
+// environMax caps how much of /proc/<pid>/environ is read.
+const environMax = 64 << 10
+
+// processBelongsToService reports whether pid runs as uid and was started as
+// service id: its environment, as it was at exec, holds SCHWUNG_MODULE_ID=id,
+// which only the manager's launcher sets. Checked before adopting or
+// signalling any process the manager did not start itself, so a pid file
+// cannot point the manager at someone else's process.
+func processBelongsToService(pid int, id string, uid uint32) bool {
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return false
+	}
+	owned := false
+	for _, line := range strings.Split(string(status), "\n") {
+		if f := strings.Fields(line); len(f) >= 2 && f[0] == "Uid:" {
+			owned = f[1] == strconv.FormatUint(uint64(uid), 10)
+		}
+	}
+	if !owned {
+		return false
+	}
+	f, err := os.Open(fmt.Sprintf("/proc/%d/environ", pid))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, environMax)
+	n, _ := io.ReadFull(f, buf)
+	want := "SCHWUNG_MODULE_ID=" + id
+	for _, kv := range strings.Split(string(buf[:n]), "\x00") {
+		if kv == want {
+			return true
+		}
+	}
+	return false
 }
