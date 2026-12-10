@@ -30,6 +30,7 @@
 
     {{else if eq .Mode "code"}}
     <h2>Enter the code shown on your Move</h2>
+    <p>The code is on your Move's screen. If Schwung's screen was open, it has been moved aside so you can read it.</p>
     {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
     <form method="post" action="/login/code">
         <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">

@@ -19,6 +19,10 @@ type AuthGate struct {
 	Cache   *tokenCache
 	OffFile string // escape hatch: while this file exists, nothing is checked
 
+	// ShowMoveScreen, if set, is called just before Move is asked for a code,
+	// so that Schwung's screen steps aside and the code can be read.
+	ShowMoveScreen func()
+
 	now        func() time.Time
 	offMu      sync.Mutex
 	offChecked time.Time

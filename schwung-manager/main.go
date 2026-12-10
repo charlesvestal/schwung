@@ -4167,7 +4167,7 @@ func (app *App) handleAPIOpenInTool(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if shm := app.control(); shm != nil {
-		shm.SetOpenToolCmd(1)
+		shm.SetOpenToolCmd(openToolCmdOpen)
 	} else {
 		app.logger.Warn("open-in-tool: shared memory not available, tool command may not be delivered")
 	}
@@ -4344,6 +4344,12 @@ func main() {
 		cpuSampler:   newCPUSampler(),
 		downloadJobs: make(map[string]*downloadJob),
 		auth:         NewAuthGate(NewMoveAuthClient(*moveAPI), filepath.Join(basePath, "manager_auth_off")),
+	}
+
+	app.auth.ShowMoveScreen = func() {
+		if shm := app.control(); shm != nil {
+			shm.SetOpenToolCmd(openToolCmdShowMoveScreen)
+		}
 	}
 
 	// Clear any stale upgrade_status from a previous upgrade that

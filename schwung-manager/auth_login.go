@@ -71,6 +71,10 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 // handleLoginChallenge is POST /login/challenge: Move shows a code.
 func (app *App) handleLoginChallenge(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.FormValue("next"))
+	// Move draws the code on its own screen, which Schwung may be covering.
+	if app.auth.ShowMoveScreen != nil {
+		app.auth.ShowMoveScreen()
+	}
 	if err := app.auth.Client.RequestCode(r.Context()); err != nil {
 		app.logger.Warn("login: Move did not show a code", "err", err)
 		app.renderLogin(w, r, "unavailable", next, "")

@@ -92,6 +92,30 @@ func TestLoginChallenge(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `name="code"`) {
 		t.Errorf("no code field in:\n%s", rec.Body.String())
 	}
+	if !strings.Contains(rec.Body.String(), "moved aside") {
+		t.Errorf("code page does not say Schwung's screen was moved aside:\n%s", rec.Body.String())
+	}
+}
+
+// Schwung's screen must step aside BEFORE Move draws the code, or the code
+// appears behind it.
+func TestLoginChallengeShowsMoveScreenFirst(t *testing.T) {
+	app, f := newLoginTestApp(t)
+	calls := 0
+	app.auth.ShowMoveScreen = func() {
+		calls++
+		if n := f.challenges.Load(); n != 0 {
+			t.Errorf("Move already had %d challenge(s) when the screen was handed over", n)
+		}
+	}
+	rec := httptest.NewRecorder()
+	app.handleLoginChallenge(rec, postForm("/login/challenge", url.Values{}))
+	if calls != 1 {
+		t.Errorf("ShowMoveScreen called %d times, want 1", calls)
+	}
+	if f.challenges.Load() != 1 {
+		t.Errorf("Move asked for %d codes, want 1", f.challenges.Load())
+	}
 }
 
 func TestLoginChallengeMoveDown(t *testing.T) {

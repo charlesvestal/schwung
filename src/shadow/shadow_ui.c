@@ -266,7 +266,7 @@ static JSValue js_shadow_get_ui_flags(JSContext *ctx, JSValueConst this_val, int
                             ((int)shadow_control->ui_flags_ext << SHADOW_UI_FLAG_EXT_SHIFT));
 }
 
-/* shadow_get_open_tool_cmd() -> int (0=none, 1=open_tool; auto-clears) */
+/* shadow_get_open_tool_cmd() -> int (0=none, 1=open_tool, 2=show Move's screen; auto-clears) */
 static JSValue js_shadow_get_open_tool_cmd(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
     (void)this_val; (void)argc; (void)argv;
     if (!shadow_control) return JS_NewInt32(ctx, 0);

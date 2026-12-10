@@ -55,7 +55,7 @@ const (
 	offSetPages       = 44 // uint8
 	// ... more fields follow but not needed for config
 	offSkipbackReqVol  = 52 // uint8
-	offOpenToolCmd     = 56 // uint8 — 0=none, 1=open tool
+	offOpenToolCmd     = 56 // uint8 — 0=none, 1=open tool, 2=show Move's screen
 	offSkipbackSeconds = 62 // uint16 — 30/60/120/180/240/300 (after sampler_source_request, sampler_silent; pinned by tests/host/test_manager_shm_offsets.sh)
 	offStayInShadow    = 85 // uint8 — "Keep Schwung": a Track tap switches slot
 	offShadowUITrigger = 57 // uint8 — 0=long_press, 1=shift_vol, 2=both; the shim reads it live
@@ -209,6 +209,12 @@ func (s *ShmConfig) SetShadowUITrigger(v uint8) { s.setU8(offShadowUITrigger, v)
 
 func (s *ShmConfig) MidiIndicator() bool     { return s.getU8(offMidiIndicator) != 0 }
 func (s *ShmConfig) SetMidiIndicator(v bool) { s.setU8(offMidiIndicator, boolU8(v)) }
+
+// Values for SetOpenToolCmd. The shadow UI reads the byte and clears it.
+const (
+	openToolCmdOpen           = 1 // open the file named in open_tool_cmd.json in a tool
+	openToolCmdShowMoveScreen = 2 // step aside so Move's own screen (a sign-in code) is visible
+)
 
 func (s *ShmConfig) SetOpenToolCmd(v uint8) { s.setU8(offOpenToolCmd, v) }
 
