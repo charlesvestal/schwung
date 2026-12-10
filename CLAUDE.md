@@ -1947,6 +1947,18 @@ manager answers only its own names (`move.local`, `<hostname>.local`, its own
 IPs), against DNS rebinding. Design:
 `docs/plans/2026-12-10-manager-login-design.md`.
 
+**Security model: `ableton` is root, and the sign-in is the boundary.**
+Move, the shadow UI, schwung-manager and every module run as `ableton`, and
+anything running as `ableton` can become root by design: `schwung-heal`
+installs a staged `bin/schwung-heal.new`, the `/data` shim, and a tool's
+`bin/heal.new` as setuid root, because web updates and standalone tools need
+that. So a module you install can reach root, and so can anyone who can write
+`/data/UserData`. A Move sign-in token is full control too: it can add an SSH
+key through Move Manager's `/api/v1/ssh`. Don't add per-path write blocks to
+the manager as a defense: a signed-in user can reach the same paths by
+installing a module or adding a key. Narrowing this for real means signing
+what `schwung-heal` installs, which is a separate decision.
+
 Catalog: `https://raw.githubusercontent.com/charlesvestal/schwung/main/module-catalog.json`.
 
 **The catalog is served from an UNTIMED disk cache when the fetch fails, and
