@@ -112,7 +112,12 @@ func (app *App) handleLoginChallenge(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden: not from this page", http.StatusForbidden)
 		return
 	}
-	app.showCode(w, r, safeNext(r.FormValue("next")))
+	next := safeNext(r.FormValue("next"))
+	if !app.auth.throttle.allowChallenge(clientIP(r), app.auth.now()) {
+		app.renderLogin(w, r, "code", next, "A code was just shown. Check your Move.")
+		return
+	}
+	app.showCode(w, r, next)
 }
 
 // showCode asks Move to show a code and renders the code form.
@@ -149,6 +154,15 @@ func (app *App) handleLoginCode(w http.ResponseWriter, r *http.Request) {
 		app.renderLogin(w, r, "code", next, "Enter the 6 digits shown on your Move.")
 		return
 	}
+	ip, now := clientIP(r), app.auth.now()
+	if ok, global := app.auth.throttle.allowCode(ip, now); !ok {
+		msg := "Too many wrong codes. Wait a little, then try again."
+		if global {
+			msg = "Too many wrong codes on this Move in the last hour. Try again later."
+		}
+		app.renderLogin(w, r, "code", next, msg)
+		return
+	}
 	res, err := app.auth.Client.SubmitCode(r.Context(), code)
 	if err != nil {
 		app.logger.Warn("login: Move did not take the code", "err", err)
@@ -156,6 +170,7 @@ func (app *App) handleLoginCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.Wrong {
+		app.auth.throttle.wrongCode(ip, now)
 		msg := "That code didn't match."
 		switch {
 		case res.RetriesLeft == 0:
@@ -166,6 +181,7 @@ func (app *App) handleLoginCode(w http.ResponseWriter, r *http.Request) {
 		app.renderLogin(w, r, "code", next, msg)
 		return
 	}
+	app.auth.throttle.rightCode(ip)
 	setTokenCookie(w, res)
 	app.auth.Cache.remember(res.Token)
 	http.Redirect(w, r, next, http.StatusSeeOther)

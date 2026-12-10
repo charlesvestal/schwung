@@ -16,8 +16,9 @@ type fakeMove struct {
 	checks     atomic.Int32 // checks of a real token (not the manager's probes)
 	probes     atomic.Int32 // checks of a random 64-hex probe token
 	challenges atomic.Int32
-	broken     atomic.Bool // every check answers 500
-	acceptAny  atomic.Bool // the version endpoint answers 200 to any token
+	codes      atomic.Int32 // codes submitted to Move
+	broken     atomic.Bool  // every check answers 500
+	acceptAny  atomic.Bool  // the version endpoint answers 200 to any token
 }
 
 func isProbeToken(tok string) bool {
@@ -61,6 +62,7 @@ func newFakeMove(t *testing.T) (*fakeMove, *httptest.Server) {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("POST /api/v1/challenge-response", func(w http.ResponseWriter, r *http.Request) {
+		f.codes.Add(1)
 		var body struct {
 			Secret string `json:"secret"`
 		}

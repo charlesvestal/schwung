@@ -35,6 +35,8 @@ type AuthGate struct {
 	asideMu   sync.Mutex
 	asideLast time.Time
 
+	throttle *loginThrottle
+
 	probeMu     sync.Mutex
 	probeAt     time.Time
 	probeBad    bool // Move answered 200 for a random token
@@ -101,10 +103,11 @@ func (g *AuthGate) stepAsideForCode() bool {
 
 func NewAuthGate(client *MoveAuthClient, offFile string) *AuthGate {
 	return &AuthGate{
-		Client:  client,
-		Cache:   newTokenCache(5*time.Minute, 256, time.Now),
-		OffFile: offFile,
-		now:     time.Now,
+		Client:   client,
+		Cache:    newTokenCache(5*time.Minute, 256, time.Now),
+		OffFile:  offFile,
+		now:      time.Now,
+		throttle: newLoginThrottle(),
 	}
 }
 
