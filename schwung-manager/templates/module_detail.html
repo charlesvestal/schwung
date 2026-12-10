@@ -273,7 +273,7 @@
         </div>
         {{end}}
         {{if $.ServiceLog}}
-        <h3 class="settings-subheading" id="service-log-heading">Log (last {{len $.ServiceLog}} lines)</h3>
+        <h3 id="service-log-heading">Log (last {{len $.ServiceLog}} lines)</h3>
         <pre class="log-display" aria-labelledby="service-log-heading">{{range $.ServiceLog}}{{.}}
 {{end}}</pre>
         {{end}}
