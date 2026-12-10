@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -12,9 +13,24 @@ import (
 // fakeMove stands in for Move Manager's sign-in API on port 80.
 // The valid token is "good-token"; the valid code is "123456".
 type fakeMove struct {
-	checks     atomic.Int32
+	checks     atomic.Int32 // checks of a real token (not the manager's probes)
+	probes     atomic.Int32 // checks of a random 64-hex probe token
 	challenges atomic.Int32
-	broken     atomic.Bool // every check answers 500
+	codes      atomic.Int32 // codes submitted to Move
+	broken     atomic.Bool  // every check answers 500
+	acceptAny  atomic.Bool  // the version endpoint answers 200 to any token
+}
+
+func isProbeToken(tok string) bool {
+	if len(tok) != 64 {
+		return false
+	}
+	for _, c := range tok {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			return false
+		}
+	}
+	return true
 }
 
 func newFakeMove(t *testing.T) (*fakeMove, *httptest.Server) {
@@ -22,16 +38,20 @@ func newFakeMove(t *testing.T) (*fakeMove, *httptest.Server) {
 	f := &fakeMove{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/system/version", func(w http.ResponseWriter, r *http.Request) {
-		f.checks.Add(1)
-		if f.broken.Load() {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
 		tok := r.Header.Get(moveTokenCookie)
 		if c, err := r.Cookie(moveTokenCookie); tok == "" && err == nil {
 			tok = c.Value
 		}
-		if tok == "good-token" {
+		if isProbeToken(tok) {
+			f.probes.Add(1)
+		} else {
+			f.checks.Add(1)
+		}
+		if f.broken.Load() {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if tok == "good-token" || f.acceptAny.Load() {
 			w.Write([]byte(`{"version":"2.2.0b1"}`))
 			return
 		}
@@ -42,6 +62,7 @@ func newFakeMove(t *testing.T) (*fakeMove, *httptest.Server) {
 		w.WriteHeader(http.StatusOK)
 	})
 	mux.HandleFunc("POST /api/v1/challenge-response", func(w http.ResponseWriter, r *http.Request) {
+		f.codes.Add(1)
 		var body struct {
 			Secret string `json:"secret"`
 		}

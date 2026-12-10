@@ -1,14 +1,17 @@
 package main
 
 import (
+	"bytes"
 	"html/template"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -58,7 +61,7 @@ func TestBaseLayoutHasSignInOffBanner(t *testing.T) {
 //
 // Each piece has its own tests; these drive the chain main() serves,
 // buildHandler, from a network address. Removing the gate, widening the
-// exempt paths, moving the gate outside CSRF or trusting a forwarded
+// exempt paths, moving CSRF outside the gate or trusting a forwarded
 // address each fails here.
 
 // newWiredHandler builds the chain over a mux that answers 200 "route" on
@@ -102,13 +105,14 @@ func TestWiringNetworkPagesNeedSignIn(t *testing.T) {
 	}
 }
 
-// CSRF is outside the gate: a POST with neither a sign-in nor a CSRF token
-// is refused by CSRF (403). With the gate outside, it would be a redirect.
-func TestWiringPostWithoutTokensIsRefusedByCSRF(t *testing.T) {
+// The sign-in gate is outside CSRF, so a body is never parsed for a request
+// that is not signed in: a POST with neither a sign-in nor a CSRF token is
+// refused by the gate. CSRF still applies to a signed-in POST.
+func TestWiringPostWithoutTokensIsRefusedBySignIn(t *testing.T) {
 	h, _ := newWiredHandler(t)
 	rec := wired(h, httptest.NewRequest("POST", "/files/delete", nil), lan)
-	if rec.Code != http.StatusForbidden {
-		t.Errorf("POST /files/delete, no tokens: status %d, want 403 from CSRF", rec.Code)
+	if !isLoginRedirect(rec) {
+		t.Errorf("POST /files/delete, no tokens: status %d, want the sign-in redirect", rec.Code)
 	}
 
 	// Signed in but no CSRF token: still refused.
@@ -216,5 +220,68 @@ func TestMainServesBuildHandler(t *testing.T) {
 	}
 	if strings.Count(s, "Handler:      handler,") < 1 {
 		t.Error("main() does not serve the handler buildHandler returned")
+	}
+}
+
+// A large multipart body from someone not signed in is refused before
+// anything reads it.
+func TestWiringUnsignedUploadIsNotParsed(t *testing.T) {
+	h, _ := newWiredHandler(t)
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	var sent atomic.Int64
+	go func() {
+		defer pw.Close()
+		fw, err := mw.CreateFormFile("file", "x.bin")
+		if err != nil {
+			return
+		}
+		chunk := make([]byte, 1<<20)
+		for i := 0; i < 60; i++ {
+			n, err := fw.Write(chunk)
+			sent.Add(int64(n))
+			if err != nil {
+				break
+			}
+		}
+		mw.Close()
+		pw.Close()
+	}()
+	req := httptest.NewRequest("POST", "/files/upload", pr)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := wired(h, req, lan)
+	pr.Close()
+	if !isLoginRedirect(rec) {
+		t.Errorf("status %d, want the sign-in redirect", rec.Code)
+	}
+	if n := sent.Load(); n > 8<<20 {
+		t.Errorf("%d MB of an unsigned upload were read", n>>20)
+	}
+}
+
+// Bodies are capped: small by default, large only on the upload routes.
+func TestWiringBodyLimits(t *testing.T) {
+	h, _ := newWiredHandler(t)
+	post := func(path string, size int) int {
+		req := httptest.NewRequest("POST", path, bytes.NewReader(make([]byte, size)))
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set(moveTokenCookie, "good-token")
+		req.AddCookie(&http.Cookie{Name: "csrf_token", Value: "c"})
+		req.Header.Set("X-CSRF-Token", "c")
+		return wired(h, req, lan).Code
+	}
+	if code := post("/config/set", 2<<20); code != http.StatusRequestEntityTooLarge {
+		t.Errorf("2 MB to /config/set: status %d, want 413", code)
+	}
+	if code := post("/config/set", 1000); code != http.StatusOK {
+		t.Errorf("1 KB to /config/set: status %d, want 200", code)
+	}
+	for _, p := range []string{"/files/upload", "/modules/x/assets/upload", "/modules/x/assets/upload/a.bin", "/modules/install-custom"} {
+		if code := post(p, 5<<20); code != http.StatusOK {
+			t.Errorf("5 MB to %s: status %d, want 200", p, code)
+		}
+	}
+	if got := requestBodyLimit(httptest.NewRequest("POST", "/files/upload", nil)); got < 1<<30 {
+		t.Errorf("/files/upload limit %d, want at least 1 GB (sound fonts)", got)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 )
@@ -114,6 +115,25 @@ func generateCSRFToken() string {
 	return hex.EncodeToString(b)
 }
 
+// fromThisOrigin checks where a browser says a request comes from. A page on
+// another port of the same host (Move Manager on 80, a module's own server) is
+// same-site: the browser sends this manager's cookies with its requests, and
+// the csrf_token cookie is readable by its scripts. So the double-submit
+// token alone is not enough. Origin, when sent, must be exactly this scheme,
+// host and port; without it, Referer is held to the same rule. A client that
+// sends neither (curl, a script) is left to the token check.
+func fromThisOrigin(r *http.Request) bool {
+	want := "http://" + r.Host
+	if o := r.Header.Get("Origin"); o != "" {
+		return o == want
+	}
+	if ref := r.Header.Get("Referer"); ref != "" {
+		u, err := url.Parse(ref)
+		return err == nil && u.Scheme+"://"+u.Host == want
+	}
+	return true
+}
+
 // CSRFProtection is middleware that enforces a simple double-submit cookie
 // pattern for state-changing requests.
 //
@@ -165,8 +185,12 @@ func CSRFProtectionWithExemptions(next http.Handler, exemptPrefixes []string) ht
 			r.AddCookie(cookie)
 		}
 
-		// For state-changing methods, verify the token.
+		// For state-changing methods, verify the origin and the token.
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete {
+			if !fromThisOrigin(r) {
+				http.Error(w, "Forbidden: request from another origin", http.StatusForbidden)
+				return
+			}
 			var submitted string
 
 			// Check header first (JS fetch / HTMX sends via header).
@@ -176,7 +200,9 @@ func CSRFProtectionWithExemptions(next http.Handler, exemptPrefixes []string) ht
 			if submitted == "" {
 				// Parse the form to get csrf_token field.
 				if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-					r.ParseMultipartForm(64 << 20)
+					// Past 1 MB, files go to disk in os.TempDir(), which
+					// main() points at /data/UserData (never /tmp).
+					r.ParseMultipartForm(1 << 20)
 				} else {
 					r.ParseForm()
 				}

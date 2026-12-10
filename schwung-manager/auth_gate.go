@@ -3,6 +3,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -31,6 +34,52 @@ type AuthGate struct {
 
 	asideMu   sync.Mutex
 	asideLast time.Time
+
+	throttle *loginThrottle
+
+	// For the host check while sign-in is off; tests replace them.
+	hostname     func() (string, error)
+	interfaceIPs func() []net.IP
+
+	probeMu     sync.Mutex
+	probeAt     time.Time
+	probeBad    bool // Move answered 200 for a random token
+	probeLogged bool
+}
+
+// moveProbeInterval is how long a probe's answer is kept.
+const moveProbeInterval = 5 * time.Minute
+
+// MoveChecksTokens reports whether Move's token check can be trusted: Move
+// must refuse a random token it never issued. It asks at most every
+// moveProbeInterval. While Move accepts the random token, sign-in is treated
+// as impossible to check, so a junk token cannot pass. A probe that gets no
+// clear answer changes nothing and is tried again on the next call.
+func (g *AuthGate) MoveChecksTokens(ctx context.Context) bool {
+	g.probeMu.Lock()
+	defer g.probeMu.Unlock()
+	now := g.now()
+	if !g.probeAt.IsZero() && now.Sub(g.probeAt) < moveProbeInterval {
+		return !g.probeBad
+	}
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return !g.probeBad
+	}
+	switch g.Client.Check(ctx, hex.EncodeToString(b)) {
+	case moveAuthValid:
+		g.probeBad, g.probeAt = true, now
+		if !g.probeLogged {
+			slog.Error("sign-in: Move accepted a random token, so it cannot check sign-in; network requests are refused until it stops")
+			g.probeLogged = true
+		}
+	case moveAuthInvalid:
+		if g.probeBad {
+			slog.Info("sign-in: Move refuses random tokens again")
+		}
+		g.probeBad, g.probeAt, g.probeLogged = false, now, false
+	}
+	return !g.probeBad
 }
 
 // moveScreenInterval is the least time between two screen hand-overs.
@@ -58,10 +107,14 @@ func (g *AuthGate) stepAsideForCode() bool {
 
 func NewAuthGate(client *MoveAuthClient, offFile string) *AuthGate {
 	return &AuthGate{
-		Client:  client,
-		Cache:   newTokenCache(5*time.Minute, 256, time.Now),
-		OffFile: offFile,
-		now:     time.Now,
+		Client:   client,
+		Cache:    newTokenCache(5*time.Minute, 256, time.Now),
+		OffFile:  offFile,
+		now:      time.Now,
+		throttle: newLoginThrottle(),
+
+		hostname:     os.Hostname,
+		interfaceIPs: deviceIPs,
 	}
 }
 
@@ -87,6 +140,9 @@ func (g *AuthGate) Allowed(ctx context.Context, token string) moveAuthStatus {
 	}
 	if g.Cache.valid(token) {
 		return moveAuthValid
+	}
+	if !g.MoveChecksTokens(ctx) {
+		return moveAuthUnavailable
 	}
 	st := g.Client.Check(ctx, token)
 	switch st {
@@ -146,7 +202,23 @@ func loginURL(r *http.Request) string {
 
 func (g *AuthGate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isLocalRequest(r) || authExemptPath(r.URL.Path) || g.Off() {
+		if isLocalRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if g.Off() {
+			// Sign-in is off, so nothing else stops a DNS-rebinding page
+			// (a name the attacker controls, resolving to this Move) from
+			// using the manager through a browser on the network.
+			if !g.ownHostName(r.Host) {
+				http.Error(w, "This address is not this Move. Use move.local or its IP address.",
+					http.StatusMisdirectedRequest)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if authExemptPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -174,6 +246,51 @@ func (g *AuthGate) Middleware(next http.Handler) http.Handler {
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 		}
 	})
+}
+
+// ownHostName reports whether a request's Host names this device: move.local,
+// <hostname>.local, localhost, or one of its own IP addresses.
+func (g *AuthGate) ownHostName(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+	switch host {
+	case "move.local", "localhost":
+		return true
+	}
+	if name, err := g.hostname(); err == nil && name != "" && host == strings.ToLower(name)+".local" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	for _, own := range g.interfaceIPs() {
+		if own.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// deviceIPs is every address on this device's interfaces.
+func deviceIPs() []net.IP {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var ips []net.IP
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips
 }
 
 func writeAuthJSON(w http.ResponseWriter, status int, body string) {
