@@ -1911,6 +1911,22 @@ then update detection. `[Get more...]` and Global Settings → System →
 IP and a QR of `http://<ip>:7700`. The old on-device store module is retired
 (source kept for the standalone/sim host; not shipped).
 
+**schwung-manager requires Move Manager's sign-in** for every request from the
+network. It accepts Move's own cookie, `Ableton-Challenge-Response-Token` (30
+days, `SameSite=Strict`, host-only, so a sign-in at `move.local` also covers
+`move.local:7700`), checks it against `GET 127.0.0.1/api/v1/system/version`,
+and remembers a yes for 5 minutes. `/login` runs Move's code-on-screen flow
+and sets that cookie. Asking for a code first tells the shadow UI to step
+aside (`open_tool_cmd = 2`): a running Tool is parked, Schwung's screen is
+dismissed, so Move's own code is visible; the shim raises the shadow UI only
+for `open_tool_cmd == 1`. Requests from the device itself (127.0.0.1) skip
+both sign-in and CSRF: Pung Sync, `install.sh` over SSH and the shadow UI rely
+on that. A tool on the network sends the token as an
+`Ableton-Challenge-Response-Token` header and gets 401 JSON without it.
+**Escape hatch:** `touch /data/UserData/schwung/manager_auth_off` over SSH
+switches sign-in off (every page then shows a banner). Design:
+`docs/plans/2026-12-10-manager-login-design.md`.
+
 Catalog: `https://raw.githubusercontent.com/charlesvestal/schwung/main/module-catalog.json`.
 
 **The catalog is served from an UNTIMED disk cache when the fetch fails, and

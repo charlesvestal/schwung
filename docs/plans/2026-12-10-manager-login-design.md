@@ -96,6 +96,13 @@ string stops it reloading more than once.
 `next` must be a path on this manager (starts with `/`, not `//`), so the login
 page cannot be used to redirect elsewhere.
 
+### Getting Schwung's screen out of the way
+
+Before asking Move for a code, the manager writes `open_tool_cmd = 2`. The
+shadow UI then parks a running Tool (`hideToolOvertake`), suspends an overtake
+module, or dismisses its own screen, and announces "Showing Move's screen for a
+sign-in code". The shim raises the shadow UI only for value 1.
+
 ### Escape hatch
 
 If Move's API changes in a firmware update, nobody could sign in. So:
@@ -155,9 +162,10 @@ On the device:
 
 ## Docs
 
-`docs/API.md` or the manager's own docs, the manual
-(`../schwung-catalog-site/manual.html`), and the Connect screen's help text:
-how signing in works, and the escape hatch.
+`CLAUDE.md` (Module Install / Update) and the manual
+(`../schwung-catalog-site/manual.html`): how signing in works, and the escape
+hatch. The Connect screen is unchanged: it shows the address, and the login
+page explains the code.
 
 ## After this
 
