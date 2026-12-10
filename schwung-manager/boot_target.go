@@ -105,15 +105,31 @@ func validateBootTargetName(name string) error {
 // payloadDir, or refuses. A payload never states where it is installed; this
 // is the only place the two halves are joined.
 func resolveBootExec(payloadDir, exec string) (string, error) {
+	return resolvePayloadExec("boot_target exec", payloadDir, exec)
+}
+
+// resolvePayloadExec is resolveBootExec with the field name used in its errors,
+// so a module service gets the same check with messages that name "service".
+func resolvePayloadExec(field, payloadDir, exec string) (string, error) {
+	return resolvePayloadExecMode(field, payloadDir, exec, true)
+}
+
+// checkPayloadExec is resolvePayloadExec without the chmod: it changes
+// nothing on disk, for paths that only read (listing services, page views).
+func checkPayloadExec(field, payloadDir, exec string) (string, error) {
+	return resolvePayloadExecMode(field, payloadDir, exec, false)
+}
+
+func resolvePayloadExecMode(field, payloadDir, exec string, fixMode bool) (string, error) {
 	if exec == "" {
-		return "", fmt.Errorf("boot_target exec: must not be empty")
+		return "", fmt.Errorf("%s: must not be empty", field)
 	}
 	if filepath.IsAbs(exec) {
-		return "", fmt.Errorf("boot_target exec %q: must be relative to the payload directory", exec)
+		return "", fmt.Errorf("%s %q: must be relative to the payload directory", field, exec)
 	}
 	cleaned := filepath.Clean(exec)
 	if cleaned == ".." || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("boot_target exec %q: must not leave the payload directory", exec)
+		return "", fmt.Errorf("%s %q: must not leave the payload directory", field, exec)
 	}
 	abs := filepath.Join(payloadDir, cleaned)
 
@@ -121,26 +137,26 @@ func resolveBootExec(payloadDir, exec string) (string, error) {
 	// symlink inside the payload cannot point the selector at /bin/sh.
 	realDir, err := filepath.EvalSymlinks(payloadDir)
 	if err != nil {
-		return "", fmt.Errorf("boot_target exec %q: payload directory unreadable: %w", exec, err)
+		return "", fmt.Errorf("%s %q: payload directory unreadable: %w", field, exec, err)
 	}
 	realExec, err := filepath.EvalSymlinks(abs)
 	if err != nil {
-		return "", fmt.Errorf("boot_target exec %q: not found after extraction", exec)
+		return "", fmt.Errorf("%s %q: not found after extraction", field, exec)
 	}
 	if realExec != realDir && !strings.HasPrefix(realExec, realDir+string(filepath.Separator)) {
-		return "", fmt.Errorf("boot_target exec %q: resolves outside the payload directory", exec)
+		return "", fmt.Errorf("%s %q: resolves outside the payload directory", field, exec)
 	}
 
 	info, err := os.Stat(realExec)
 	if err != nil {
-		return "", fmt.Errorf("boot_target exec %q: not found after extraction", exec)
+		return "", fmt.Errorf("%s %q: not found after extraction", field, exec)
 	}
 	if info.IsDir() {
-		return "", fmt.Errorf("boot_target exec %q: is a directory", exec)
+		return "", fmt.Errorf("%s %q: is a directory", field, exec)
 	}
-	if info.Mode().Perm()&0o111 == 0 {
+	if fixMode && info.Mode().Perm()&0o111 == 0 {
 		if err := chmodExecNoFollow(realExec); err != nil {
-			return "", fmt.Errorf("boot_target exec %q: not executable and chmod failed: %w", exec, err)
+			return "", fmt.Errorf("%s %q: not executable and chmod failed: %w", field, exec, err)
 		}
 	}
 	// What gets stored is the RESOLVED path, not `abs`. Containment was proven
@@ -159,7 +175,7 @@ func resolveBootExec(payloadDir, exec string) (string, error) {
 	// is the whole attacker-controlled region, is resolved.
 	rel, err := filepath.Rel(realDir, realExec)
 	if err != nil {
-		return "", fmt.Errorf("boot_target exec %q: cannot be resolved inside the payload directory: %w", exec, err)
+		return "", fmt.Errorf("%s %q: cannot be resolved inside the payload directory: %w", field, exec, err)
 	}
 	return filepath.Join(payloadDir, rel), nil
 }

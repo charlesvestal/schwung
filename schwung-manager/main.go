@@ -1123,7 +1123,8 @@ type App struct {
 	upgradeStatus string          // current upgrade step (empty = not upgrading)
 	downloadJobs  map[string]*downloadJob
 	downloadMu    sync.Mutex
-	auth          *AuthGate // Move Manager sign-in; nil only in tests that do not need it
+	auth          *AuthGate       // Move Manager sign-in; nil only in tests that do not need it
+	services      *ServiceManager // module services; nil in tests that do not need them
 }
 
 // channel returns the manager's current channel preference, safe on a
@@ -1517,6 +1518,7 @@ func (app *App) handleModuleDetail(w http.ResponseWriter, r *http.Request) {
 		"SecretSet":      secretSet,
 		"Flash":          r.URL.Query().Get("flash"),
 	}
+	app.moduleServiceData(id, data)
 	app.render(w, r, "module_detail.html", data)
 }
 
@@ -1574,7 +1576,7 @@ func (r ReleaseJSON) forModule(moduleID string) (ReleaseJSON, bool) {
 // multi-module shape, one fallback.
 func (app *App) resolveDownloadURL(repo, branch, id, assetName string) (url, version string) {
 	client := &http.Client{Timeout: 120 * time.Second}
-	releaseURL := fmt.Sprintf("https://raw.githubusercontent.com/%s/%s/release.json", repo, branch)
+	releaseURL := fmt.Sprintf("%s/%s/%s/release.json", rawGitHubBase, repo, branch)
 	app.logger.Info("fetching release.json", "url", releaseURL)
 
 	if resp, err := client.Get(releaseURL); err == nil {
@@ -1634,7 +1636,7 @@ func (app *App) downloadToTemp(url, name string) (string, error) {
 
 // installModule downloads and extracts a module from its GitHub release.
 func (app *App) installModule(mod *CatalogModule) error {
-	return app.installModuleWithDeps(mod, map[string]bool{})
+	return app.installModuleWithDeps(mod, map[string]bool{}, false)
 }
 
 // installModuleWithDeps installs `mod` and anything it declares in
@@ -1657,11 +1659,16 @@ func (app *App) installModule(mod *CatalogModule) error {
 //
 // `seen` breaks cycles. Two modules that require each other is a catalog
 // mistake rather than something to support, but it must not hang the manager.
-func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) error {
+//
+// asDependency is true for a module installed because another one requires
+// it. Its service is not switched on: only the module the user chose gets
+// that, so naming a dependency cannot add an always-on process.
+func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, asDependency bool) error {
 	if seen[mod.ID] {
 		return nil
 	}
 	seen[mod.ID] = true
+	existed := app.findModuleDir(mod.ID) != ""
 
 	for _, depID := range mod.RequiresModules {
 		if depID == "" || depID == mod.ID || seen[depID] {
@@ -1677,7 +1684,7 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) 
 			return fmt.Errorf("%s requires %q, which is not in the catalog", mod.ID, depID)
 		}
 		app.logger.Info("installing dependency", "id", mod.ID, "dep", depID)
-		if err := app.installModuleWithDeps(dep, seen); err != nil {
+		if err := app.installModuleWithDeps(dep, seen, true); err != nil {
 			return fmt.Errorf("%s requires %s, which failed to install: %w",
 				mod.ID, depID, err)
 		}
@@ -1716,12 +1723,16 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) 
 			"id", mod.ID, "err", restoreErr)
 	}
 
+	// A running service is stopped before its files change.
+	svcPre := app.services.BeforeInstall(mod.ID, existed, asDependency)
+
 	// Extract into staging, then rename each file into place -- never tar
 	// straight over the live directory, which rewrites a mapped dsp.so at the
 	// same inode (#474; see atomic_install.go).
 	app.logger.Info("extracting module", "id", mod.ID, "dest", categoryDir)
 	replacedNative, err := extractTarballAtomically(tmpPath, categoryDir, false)
 	if err != nil {
+		app.services.AfterInstall(mod.ID, svcPre, false)
 		return err
 	}
 	if len(replacedNative) > 0 {
@@ -1758,6 +1769,9 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) 
 	if err := app.reconcileBootTargets(); err != nil {
 		app.logger.Warn("boot target registration", "id", mod.ID, "err", err)
 	}
+
+	// After chown, so a service starts on files ableton owns.
+	app.services.AfterInstall(mod.ID, svcPre, true)
 
 	app.logger.Info("module installed", "id", mod.ID, "path", categoryDir)
 	return nil
@@ -1814,6 +1828,7 @@ func (app *App) uninstallModule(id string) error {
 			map[bool]string{true: "it", false: "those"}[len(dependents) == 1])
 	}
 	app.logger.Info("uninstalling module", "id", id, "path", modDir)
+	app.services.Uninstalled(id)
 	if err := os.RemoveAll(modDir); err != nil {
 		return err
 	}
@@ -1960,7 +1975,7 @@ func (app *App) handleModuleInstall(w http.ResponseWriter, r *http.Request) {
 		app.moduleRedirect(w, r, id, "Install+failed:+"+err.Error(), flashError)
 		return
 	}
-	app.moduleRedirect(w, r, id, mod.Name+"+installed+successfully"+app.restartSuffix(id), flashSuccess)
+	app.moduleRedirect(w, r, id, mod.Name+"+installed+successfully"+app.restartSuffix(id)+app.serviceFlashSuffix(id), flashSuccess)
 }
 
 func (app *App) handleModuleUninstall(w http.ResponseWriter, r *http.Request) {
@@ -2001,7 +2016,7 @@ func (app *App) handleModuleUpdate(w http.ResponseWriter, r *http.Request) {
 		app.moduleRedirect(w, r, id, "Update+failed:+"+err.Error(), flashError)
 		return
 	}
-	app.moduleRedirect(w, r, id, mod.Name+"+updated+successfully"+app.restartSuffix(id), flashSuccess)
+	app.moduleRedirect(w, r, id, mod.Name+"+updated+successfully"+app.restartSuffix(id)+app.serviceFlashSuffix(id), flashSuccess)
 }
 
 func (app *App) handleModuleUpdateAll(w http.ResponseWriter, r *http.Request) {
@@ -2249,11 +2264,14 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		categoryDir := filepath.Join(app.basePath, "modules", getInstallSubdir(componentType))
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
+		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
+		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "", false)
 		// MERGE into place by rename (#474), never RemoveAll + rename: that
 		// was safe for a mapped dsp.so but deleted every ROM, instrument and
 		// config.json the user had in the module's folder on each reinstall.
 		replacedNative, err := installTreeAtomically(moduleDir, destDir)
 		if err != nil {
+			app.services.AfterInstall(svcID, svcPre, false)
 			http.Redirect(w, r, "/modules?flash=Install+failed:+"+err.Error(), http.StatusSeeOther)
 			return
 		}
@@ -2274,8 +2292,10 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 			app.logger.Warn("boot target registration", "id", mj.ID, "err", err)
 		}
 
+		app.services.AfterInstall(svcID, svcPre, true)
+
 		app.logger.Info("custom module installed", "id", mj.ID, "path", destDir)
-		http.Redirect(w, r, "/modules?flash=Installed+"+modEntry.Name()+"+from+GitHub"+app.restartSuffix(mj.ID), http.StatusSeeOther)
+		http.Redirect(w, r, "/modules?flash=Installed+"+modEntry.Name()+"+from+GitHub"+app.restartSuffix(mj.ID)+app.serviceFlashSuffix(svcID), http.StatusSeeOther)
 
 	case "tarball":
 		file, header, err := r.FormFile("file")
@@ -2340,9 +2360,12 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		categoryDir := filepath.Join(app.basePath, "modules", getInstallSubdir(componentType))
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
+		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
+		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "", false)
 		// MERGE by rename (#474) -- see the GitHub branch above.
 		replacedNative, err := installTreeAtomically(moduleDir, destDir)
 		if err != nil {
+			app.services.AfterInstall(svcID, svcPre, false)
 			http.Redirect(w, r, "/modules?flash=Install+failed:+"+err.Error(), http.StatusSeeOther)
 			return
 		}
@@ -2363,8 +2386,10 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 			app.logger.Warn("boot target registration", "id", mj.ID, "err", err)
 		}
 
+		app.services.AfterInstall(svcID, svcPre, true)
+
 		app.logger.Info("tarball module installed", "id", mj.ID, "path", destDir)
-		http.Redirect(w, r, "/modules?flash=Installed+"+modEntry.Name()+"+from+tarball"+app.restartSuffix(mj.ID), http.StatusSeeOther)
+		http.Redirect(w, r, "/modules?flash=Installed+"+modEntry.Name()+"+from+tarball"+app.restartSuffix(mj.ID)+app.serviceFlashSuffix(svcID), http.StatusSeeOther)
 
 	default:
 		http.Redirect(w, r, "/modules?flash=Unknown+install+source", http.StatusSeeOther)
@@ -3325,6 +3350,7 @@ func (app *App) handleSystem(w http.ResponseWriter, r *http.Request) {
 		"DiskPercent":     0,
 		"Flash":           r.URL.Query().Get("flash"),
 		"Active":          "system",
+		"Services":        app.services.List(),
 	}
 	if diskTotal > 0 {
 		data["DiskPercent"] = int((diskTotal - diskFree) * 100 / diskTotal)
@@ -3936,7 +3962,7 @@ func (app *App) handleInstallAction(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/modules/"+id+"?flash=Install+failed:+"+err.Error(), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/modules/"+id+"?flash="+mod.Name+"+installed+successfully", http.StatusSeeOther)
+	http.Redirect(w, r, "/modules/"+id+"?flash="+mod.Name+"+installed+successfully"+app.serviceFlashSuffix(id), http.StatusSeeOther)
 }
 
 // -- Download --
@@ -4391,6 +4417,12 @@ func main() {
 		app.logger.Warn("boot target reconcile at startup", "err", err)
 	}
 
+	// Module services: adopt the ones still running from the last manager,
+	// then start the enabled ones. On exit they are left running.
+	app.services = NewServiceManager(basePath, logger)
+	app.services.StartAll()
+	defer app.services.Detach()
+
 	mux := http.NewServeMux()
 
 	// Static files.
@@ -4454,6 +4486,9 @@ func main() {
 	mux.HandleFunc("POST /modules/{id}/settings/clear", app.handleConfigModuleClearSecret)
 
 	// Boot — the picker's rows, from the web UI. See docs/BOOT_TARGETS.md.
+	// Module services: the API and the module page's buttons.
+	app.registerServiceRoutes(mux)
+
 	mux.HandleFunc("GET /boot", app.handleBoot)
 	mux.HandleFunc("POST /boot/default", app.handleBootSetDefault)
 

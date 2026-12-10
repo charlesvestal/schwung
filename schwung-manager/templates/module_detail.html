@@ -223,6 +223,70 @@
     <p class="text-muted">Built-in module — included with Schwung.</p>
     {{end}}
 
+    {{with .Service}}
+    <section class="info-card service-section" aria-labelledby="service-heading">
+        <h2 id="service-heading">Background service</h2>
+        {{if eq .State "update_added"}}
+        <p class="notice-warn" role="alert">This update adds a background service. It is off until you enable it.</p>
+        {{end}}
+        <dl class="detail-list">
+            <dt>State</dt>
+            <dd>
+                {{if eq .State "running"}}Running since {{formatTime .Since}}{{if .PID}} <span class="text-muted">(pid {{.PID}})</span>{{end}}
+                {{else if eq .State "starting"}}Starting
+                {{else if eq .State "restarting"}}Restarting after a crash
+                {{else if eq .State "stopped"}}Stopped
+                {{else if eq .State "exited"}}Exited{{if not .Since.IsZero}} at {{formatTime .Since}}{{end}} <span class="text-muted">(finished with code 0; not restarted)</span>
+                {{else if eq .State "failed"}}Failed
+                {{else if eq .State "not_enabled"}}Service found, not enabled
+                {{else if eq .State "update_added"}}Off (added by an update)
+                {{else if eq .State "invalid"}}Not started: the service block was refused
+                {{else if eq .State "missing"}}Module not installed
+                {{else}}{{.State}}{{end}}
+            </dd>
+            {{if .Restarts}}
+            <dt>Restarts</dt>
+            <dd>{{.Restarts}}</dd>
+            {{end}}
+            {{if .Error}}
+            <dt>{{if eq .State "invalid"}}Refused{{else}}Last error{{end}}</dt>
+            <dd><code>{{.Error}}</code></dd>
+            {{end}}
+        </dl>
+        {{if eq .State "missing"}}
+        <div class="system-actions">
+            <form method="POST" action="/modules/{{.ID}}/service/disable" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn-secondary">Forget this service</button>
+            </form>
+        </div>
+        {{else if ne .State "invalid"}}
+        <div class="system-actions" role="group" aria-label="Service actions">
+            {{if .Enabled}}
+            <form method="POST" action="/modules/{{.ID}}/service/disable" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn-secondary">Disable</button>
+            </form>
+            <form method="POST" action="/modules/{{.ID}}/service/restart" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn-secondary">Restart</button>
+            </form>
+            {{else}}
+            <form method="POST" action="/modules/{{.ID}}/service/enable" class="inline-form">
+                <input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
+                <button type="submit" class="btn btn-primary">Enable</button>
+            </form>
+            {{end}}
+        </div>
+        {{end}}
+        {{if $.ServiceLog}}
+        <h3 id="service-log-heading">Log (last {{len $.ServiceLog}} lines)</h3>
+        <pre class="log-display" aria-labelledby="service-log-heading">{{range $.ServiceLog}}{{.}}
+{{end}}</pre>
+        {{end}}
+    </section>
+    {{end}}
+
     {{if .ModuleSchema}}
     <section class="info-card module-settings-section">
         <fieldset>

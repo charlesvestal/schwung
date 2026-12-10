@@ -63,6 +63,45 @@
         </div>
     </section>
 
+    <section class="info-card" aria-labelledby="services-heading">
+        <h2 id="services-heading">Services</h2>
+        {{if .Services}}
+        <p>Background processes that modules run. Open a module to enable, disable or restart its service, or to read its log.</p>
+        <div class="table-scroll">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th scope="col">Module</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Restarts</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .Services}}
+                <tr>
+                    <th scope="row"><a href="/modules/{{.ID}}">{{.Name}}</a></th>
+                    <td>{{if eq .State "running"}}Running since {{formatTime .Since}}
+                        {{else if eq .State "starting"}}Starting
+                        {{else if eq .State "restarting"}}Restarting after a crash
+                        {{else if eq .State "stopped"}}Stopped
+                        {{else if eq .State "exited"}}Exited
+                        {{else if eq .State "failed"}}Failed
+                        {{else if eq .State "not_enabled"}}Not enabled
+                        {{else if eq .State "update_added"}}Off (added by an update)
+                        {{else if eq .State "invalid"}}Refused
+                        {{else if eq .State "missing"}}Module not installed
+                        {{else}}{{.State}}{{end}}</td>
+                    <td>{{.Restarts}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+        </div>
+        {{else}}
+        <p>No installed module runs a background service.</p>
+        {{end}}
+    </section>
+
     <section class="info-card">
         <h2>CPU</h2>
         <p>See where the device&rsquo;s CPU goes, by module and by process.</p>

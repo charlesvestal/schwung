@@ -13,6 +13,14 @@ on-hardware verification and release. The schema and paths below match the
 implementation (`src/shim-entrypoint.sh`, `src/host/boot_target_lib.sh`,
 `src/boot-select.c`, `src/schwung-entry.sh`).
 
+**Need a background process, not a different boot?** Declare a module
+`service` instead (`docs/MODULES.md`, "`service`: a background process").
+Schwung Manager starts it at every boot beside Schwung, restarts it when it
+crashes and keeps it off the audio core. Registering a boot target only to
+start a process and then hand over to Schwung adds a picker row, makes the
+default something other than `schwung`, and stops the process the moment
+someone picks plain "Schwung".
+
 ## The contract in one paragraph
 
 Install Schwung first (it owns the selector). Drop a directory under

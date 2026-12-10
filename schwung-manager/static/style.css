@@ -1490,8 +1490,14 @@ a.update-available:focus {
 .settings-help a { color: var(--accent); }
 
 /* Module settings section on the module detail page. */
-.module-settings-section {
+.module-settings-section,
+.service-section {
     margin-top: var(--space-lg);
+}
+.service-section h3 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: var(--space-md) 0 var(--space-sm);
 }
 .settings-subheading {
     font-size: 0.95rem;
