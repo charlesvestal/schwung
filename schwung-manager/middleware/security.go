@@ -88,8 +88,10 @@ func PathTraversalProtection(allowedRoots []string) func(http.Handler) http.Hand
 //     iframe (clickjacking defense — prevents another LAN page from
 //     overlaying UI to capture keystrokes in password fields).
 //   - X-Content-Type-Options: nosniff prevents MIME-sniffing attacks.
-//   - Referrer-Policy: no-referrer keeps manager URLs out of any subsequent
-//     navigation's Referer header.
+//   - Referrer-Policy: same-origin keeps manager URLs out of the Referer of
+//     any request to another site. It must NOT be no-referrer: under
+//     no-referrer browsers send `Origin: null` on the manager's own form
+//     posts, and the origin check in CSRF refuses them (every form broke).
 //
 // These are defense in depth on top of CSRF. They do NOT make HTTP
 // confidential — the manager still serves over plain HTTP on the LAN.
@@ -100,7 +102,7 @@ func SecurityHeaders(next http.Handler) http.Handler {
 		h := w.Header()
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }
