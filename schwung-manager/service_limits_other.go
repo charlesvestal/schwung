@@ -7,14 +7,21 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 )
 
-func startWithServiceLimits(cmd *exec.Cmd) (warn, err error) {
-	return nil, cmd.Start()
+func selfExecutable() string {
+	p, err := os.Executable()
+	if err != nil {
+		return os.Args[0]
+	}
+	return p
 }
+
+func applyOwnServiceLimits() error { return nil }
 
 func processCmdline(pid int) string {
 	out, err := exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pid)).Output()

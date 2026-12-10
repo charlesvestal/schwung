@@ -431,7 +431,7 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	defer logf.Close() // the child has its own copy once started
 	fmt.Fprintf(logf, "[schwung-manager %s] starting %s\n", time.Now().Format(time.RFC3339), d.ExecAbs)
 
-	cmd := exec.Command(d.ExecAbs)
+	cmd := serviceCommand(d.ExecAbs)
 	cmd.Dir = d.ModuleDir
 	cmd.Env = []string{
 		"PATH=" + servicePATH,
@@ -441,12 +441,8 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	cmd.Stdout = logf
 	cmd.Stderr = logf
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Credential: cred}
-	warn, err := startWithServiceLimits(cmd)
-	if err != nil {
+	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("starting %s: %w", d.ExecAbs, err)
-	}
-	if warn != nil {
-		m.logger.Warn("service limits not fully applied", "id", d.ID, "err", warn)
 	}
 	if m.onSpawn != nil {
 		m.onSpawn(cmd.Process.Pid)

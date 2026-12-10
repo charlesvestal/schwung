@@ -75,9 +75,58 @@ while true; do sleep 0.05; done
 			}
 		})
 	}
+}
 
-	// The manager's own threads keep their normal priority.
-	if self, _ := syscall.Getpriority(syscall.PRIO_PROCESS, 0); 20-self == serviceNice {
-		t.Error("the manager itself was left at nice 10")
+type taskLimits struct {
+	nice, cpus string
+	ioClass    uintptr
+}
+
+func readTaskLimits(t *testing.T, statPath, statusPath string, tid int) taskLimits {
+	stat, err := os.ReadFile(statPath)
+	if err != nil {
+		return taskLimits{}
+	}
+	rest := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+2:]))
+	status, _ := os.ReadFile(statusPath)
+	var cpus string
+	for _, l := range strings.Split(string(status), "\n") {
+		if strings.HasPrefix(l, "Cpus_allowed_list:") {
+			cpus = strings.TrimSpace(strings.TrimPrefix(l, "Cpus_allowed_list:"))
+		}
+	}
+	prio, _, _ := syscall.RawSyscall(syscall.SYS_IOPRIO_GET, ioprioWhoProcess, uintptr(tid), 0)
+	return taskLimits{nice: rest[16], cpus: cpus, ioClass: prio >> ioprioClassShift}
+}
+
+// processStartLimits is the main thread as the process started, read before
+// any test runs (an earlier test could otherwise have changed it).
+var processStartLimits = readTaskLimits(nil, "/proc/self/stat", "/proc/self/status", os.Getpid())
+
+// Starting services never leaves a manager thread niced, pinned or at idle
+// I/O priority. Every thread is checked against the process as it was before
+// any service started.
+func TestServiceStartsLeaveManagerThreadsAlone(t *testing.T) {
+	before := processStartLimits
+	m, base := newTestServiceManager(t, nil)
+	for i := 0; i < 20; i++ {
+		id := fmt.Sprintf("s%d", i)
+		plantServiceModule(t, base, "utilities", id, `{"exec":"service.sh"}`, "#!/bin/sh\nexit 0\n")
+		if err := m.Start(id); err != nil {
+			t.Fatal(err)
+		}
+		waitUntil(t, "exited", 5*time.Second, func() bool { return m.stateOf(id) == "exited" })
+	}
+	tasks, _ := filepath.Glob("/proc/self/task/*")
+	for _, tk := range tasks {
+		tid, _ := strconv.Atoi(filepath.Base(tk))
+		got := readTaskLimits(t, tk+"/stat", tk+"/status", tid)
+		if got.nice == "" {
+			continue // thread ended
+		}
+		if got.nice != before.nice || got.cpus != before.cpus || got.ioClass == ioprioClassIdle {
+			t.Errorf("thread %d: nice %s cpus %s io class %d; process started at nice %s cpus %s",
+				tid, got.nice, got.cpus, got.ioClass, before.nice, before.cpus)
+		}
 	}
 }
