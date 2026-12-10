@@ -259,6 +259,7 @@ func (m *ServiceManager) stopAllForTest() {
 	for _, id := range ids {
 		m.Stop(id)
 	}
+	m.Detach() // ends the log trimmer
 }
 
 type runEnd int
