@@ -1076,6 +1076,17 @@ func loadTemplates() (templateMap, error) {
 		short := filepath.Base(page)
 		m[short] = t
 	}
+	// Standalone pages have their own full HTML and no site navigation, so
+	// they are not cloned from the base layout. The login page is one: a
+	// visitor who is not signed in must not see links into the manager.
+	for _, page := range []string{"templates/login.html"} {
+		t, err := template.New("").Funcs(funcMap).ParseFS(templatesFS, page)
+		if err != nil {
+			return nil, fmt.Errorf("parsing %s: %w", page, err)
+		}
+		m[filepath.Base(page)] = t
+	}
+
 	return m, nil
 }
 
@@ -1112,6 +1123,7 @@ type App struct {
 	upgradeStatus string          // current upgrade step (empty = not upgrading)
 	downloadJobs  map[string]*downloadJob
 	downloadMu    sync.Mutex
+	auth          *AuthGate // Move Manager sign-in; nil only in tests that do not need it
 }
 
 // channel returns the manager's current channel preference, safe on a

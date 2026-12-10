@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {{if eq .Mode "reload"}}<meta http-equiv="refresh" content="0;url={{.ReloadURL}}">{{end}}
+    <title>Sign in - Schwung Manager</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<main id="main-content" class="login">
+    <h1>Schwung Manager</h1>
+
+    {{if eq .Mode "reload"}}
+    <p>Checking whether you're signed in. <a href="{{.ReloadURL}}">Continue</a></p>
+
+    {{else if eq .Mode "unavailable"}}
+    <h2>Can't check sign-in</h2>
+    <p>Move Manager isn't answering, so Schwung Manager can't check who you are.
+       This happens while Move is starting, and after some Move updates.</p>
+    <p>Try again in a minute. If it keeps happening, sign-in can be switched off over SSH:</p>
+    <pre><code>touch {{.OffFile}}</code></pre>
+    <p>While that file exists, anyone on your network can use Schwung Manager. Delete it to switch sign-in back on.</p>
+    <form method="post" action="/login/challenge">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <button type="submit">Try again</button>
+    </form>
+
+    {{else if eq .Mode "code"}}
+    <h2>Enter the code shown on your Move</h2>
+    {{if .Message}}<p role="alert">{{.Message}}</p>{{end}}
+    <form method="post" action="/login/code">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <label for="code">6-digit code</label>
+        <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code"
+               pattern="[0-9]{6}" maxlength="6" required autofocus>
+        <button type="submit">Sign in</button>
+    </form>
+    <form method="post" action="/login/challenge">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <button type="submit">Show a new code</button>
+    </form>
+
+    {{else}}
+    <h2>Sign in</h2>
+    <p>Schwung Manager uses the same sign-in as Move Manager. Press the button
+       and your Move shows a 6-digit code.</p>
+    <form method="post" action="/login/challenge">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <button type="submit">Show code on Move</button>
+    </form>
+    {{end}}
+</main>
+</body>
+</html>
