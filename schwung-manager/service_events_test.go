@@ -576,3 +576,50 @@ func TestServiceDependencyOfFirstInstallIsOn(t *testing.T) {
 	}
 	waitState(t, app, "dep", svcRunning)
 }
+
+// A switch made while an update is changing a module's files waits for the
+// update to finish, so a service never starts on half-replaced files.
+func TestServiceActionWaitsForUpdate(t *testing.T) {
+	app := newServicesApp(t)
+	plantServiceModule(t, app.basePath, "utilities", "busy", `{"exec":"service.sh"}`, heartbeatScript)
+	pre := app.services.BeforeInstall("busy", true, false)
+	done := make(chan error, 1)
+	go func() { done <- app.services.Enable("busy") }()
+	time.Sleep(200 * time.Millisecond)
+	select {
+	case err := <-done:
+		t.Fatalf("Enable returned (%v) while an update held the module", err)
+	default:
+	}
+	if app.services.isSupervised("busy") {
+		t.Fatal("the service started during the update")
+	}
+	app.services.AfterInstall("busy", pre, true)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Enable never ran after the update")
+	}
+	waitState(t, app, "busy", svcRunning)
+}
+
+// Enable and Disable racing each other end with the record and the process
+// agreeing.
+func TestServiceEnableDisableRaceAgrees(t *testing.T) {
+	app := newServicesApp(t)
+	plantServiceModule(t, app.basePath, "utilities", "racy", `{"exec":"service.sh"}`, heartbeatScript)
+	for i := 0; i < 20; i++ {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); app.services.Enable("racy") }()
+		go func() { defer wg.Done(); app.services.Disable("racy") }()
+		wg.Wait()
+		rec, _ := recordOf(t, app, "racy")
+		if sup := app.services.isSupervised("racy"); sup != rec.Enabled {
+			t.Fatalf("round %d: record enabled=%v but supervised=%v", i, rec.Enabled, sup)
+		}
+	}
+}

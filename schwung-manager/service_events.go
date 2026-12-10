@@ -39,6 +39,7 @@ type serviceInstallPre struct {
 	hadService bool // and its old version declared a service
 	wasRunning bool // and that service was supervised, so it was stopped
 	byUpdate   bool // a dependency an update pulled in: its service starts off
+	unlock     func()
 }
 
 // BeforeInstall runs just before an install or update changes a module's
@@ -48,7 +49,9 @@ func (m *ServiceManager) BeforeInstall(id string, existed, addedByUpdate bool) s
 	if m == nil {
 		return serviceInstallPre{}
 	}
-	pre := serviceInstallPre{existed: existed, byUpdate: addedByUpdate}
+	// Held until AfterInstall: no switch may start the service on files that
+	// are half replaced.
+	pre := serviceInstallPre{existed: existed, byUpdate: addedByUpdate, unlock: m.lockID(id)}
 	if existed {
 		pre.hadService = scanServices(m.basePath)[id] != nil
 	}
@@ -65,6 +68,9 @@ func (m *ServiceManager) BeforeInstall(id string, existed, addedByUpdate bool) s
 func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool) {
 	if m == nil {
 		return
+	}
+	if pre.unlock != nil {
+		defer pre.unlock()
 	}
 	m.recMu.Lock()
 	defer m.recMu.Unlock()
@@ -143,6 +149,11 @@ func (m *ServiceManager) Uninstalled(id string) {
 	if m == nil {
 		return
 	}
+	defer m.lockID(id)()
+	m.uninstalled(id)
+}
+
+func (m *ServiceManager) uninstalled(id string) {
 	m.Stop(id)
 	m.forget(id)
 	m.recMu.Lock()
@@ -166,6 +177,7 @@ func (m *ServiceManager) Enable(id string) error {
 	if m == nil {
 		return errNoService
 	}
+	defer m.lockID(id)()
 	d := scanServices(m.basePath)[id]
 	if d == nil {
 		return fmt.Errorf("%s: %w", id, errNoService)
@@ -187,12 +199,13 @@ func (m *ServiceManager) Disable(id string) error {
 	if m == nil {
 		return errNoService
 	}
+	defer m.lockID(id)()
 	if scanServices(m.basePath)[id] == nil {
 		if recs, _ := m.records(); !hasKey(recs, id) {
 			return fmt.Errorf("%s: %w", id, errNoService)
 		}
 		// The module is gone from disk: switching it off is removing it.
-		m.Uninstalled(id)
+		m.uninstalled(id)
 		return nil
 	}
 	if err := m.setRecord(id, serviceRecord{Enabled: false}); err != nil {
@@ -208,6 +221,7 @@ func (m *ServiceManager) Restart(id string) error {
 	if m == nil {
 		return errNoService
 	}
+	defer m.lockID(id)()
 	d := scanServices(m.basePath)[id]
 	if d == nil {
 		return fmt.Errorf("%s: %w", id, errNoService)
@@ -300,7 +314,10 @@ func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords, re
 		info.State = svcMissing
 		info.Error = "the module is no longer installed"
 		if sup {
-			go m.Stop(id)
+			go func() {
+				defer m.lockID(id)()
+				m.Stop(id)
+			}()
 		}
 	case d.Err != nil:
 		info.State, info.Error = svcInvalid, d.Err.Error()

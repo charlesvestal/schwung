@@ -73,6 +73,29 @@ type ServiceManager struct {
 	detached chan struct{}
 	detachMu sync.Once
 	recMu    sync.Mutex // serialises read-modify-write of services.json
+
+	// One lock per service id, held across each switch (Enable, Disable,
+	// Restart, uninstall) and across an install from BeforeInstall to
+	// AfterInstall, so the record and the process cannot be changed by two
+	// actions at once.
+	idLocksMu sync.Mutex
+	idLocks   map[string]*sync.Mutex
+}
+
+// lockID locks one service id and returns the unlock.
+func (m *ServiceManager) lockID(id string) func() {
+	m.idLocksMu.Lock()
+	if m.idLocks == nil {
+		m.idLocks = map[string]*sync.Mutex{}
+	}
+	l := m.idLocks[id]
+	if l == nil {
+		l = &sync.Mutex{}
+		m.idLocks[id] = l
+	}
+	m.idLocksMu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 // serviceRun is one supervised service. Fields under "status" are guarded by
