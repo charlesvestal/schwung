@@ -519,7 +519,9 @@ reboot_and_wait_for_shim() {
   # period instead of assuming a freeze. Non-fatal if the endpoint isn't
   # available (older host without the route, manager down, etc.).
   case "$hostname" in *:*) _url_host="[$hostname]" ;; *) _url_host="$hostname" ;; esac
-  curl -s -m 3 -X POST "http://${_url_host}:7700/api/show-rebooting" >/dev/null 2>&1 || true
+  # On the device: a request from 127.0.0.1 passes the manager's CSRF check
+  # and its sign-in, which a POST from this computer does not.
+  $ssh_ableton "wget -q -T 3 -O /dev/null --post-data='' http://127.0.0.1:7700/api/show-rebooting" >/dev/null 2>&1 || true
 
   # Background the reboot so the SSH connection doesn't block on it.
   ssh_root_with_retry "(sync; (sleep 1; reboot) &) >/dev/null 2>&1" || true
