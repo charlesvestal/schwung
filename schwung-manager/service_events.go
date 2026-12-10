@@ -38,20 +38,20 @@ type serviceInstallPre struct {
 	existed    bool // the module was on disk
 	hadService bool // and its old version declared a service
 	wasRunning bool // and that service was supervised, so it was stopped
-	byUpdate   bool // a dependency an update pulled in: its service starts off
+	dependency bool // installed because another module requires it: never switched on
 	unlock     func()
 }
 
 // BeforeInstall runs just before an install or update changes a module's
 // files. It stops the module's service if it is running.
-// addedByUpdate marks a dependency that an update is pulling in.
-func (m *ServiceManager) BeforeInstall(id string, existed, addedByUpdate bool) serviceInstallPre {
+// asDependency marks a module installed because another one requires it.
+func (m *ServiceManager) BeforeInstall(id string, existed, asDependency bool) serviceInstallPre {
 	if m == nil {
 		return serviceInstallPre{}
 	}
 	// Held until AfterInstall: no switch may start the service on files that
 	// are half replaced.
-	pre := serviceInstallPre{existed: existed, byUpdate: addedByUpdate, unlock: m.lockID(id)}
+	pre := serviceInstallPre{existed: existed, dependency: asDependency, unlock: m.lockID(id)}
 	if existed {
 		pre.hadService = scanServices(m.basePath)[id] != nil
 	}
@@ -115,13 +115,16 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 			}
 			m.startIfValid(id)
 		}
-	case !pre.existed && !pre.byUpdate:
+	case pre.dependency:
+		// Installed for another module: found, not enabled. The user can
+		// switch it on from its page.
+	case !pre.existed:
 		recs[id] = serviceRecord{Enabled: true, Dir: d.ModuleDir, Exec: d.ExecAbs}
 		m.saveRecords(recs)
 		m.logger.Info("service recorded on (first install)", "id", id)
 		m.startIfValid(id)
-	case !pre.existed || !pre.hadService:
-		// An update added this service, directly or as a dependency.
+	case !pre.hadService:
+		// An update added this service.
 		recs[id] = serviceRecord{Enabled: false, UpdateAdded: true}
 		m.saveRecords(recs)
 		m.logger.Info("service recorded off (added by an update)", "id", id)

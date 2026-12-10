@@ -75,6 +75,7 @@ make sure services add no new way in:
 | Event | Result |
 |---|---|
 | First install through the manager, module declares a service | recorded on, started |
+| Installed as a dependency of another module (`requires_modules`), first install or update | no record: "Service found, not enabled" |
 | Update through the manager, the old version had no service, the new one has | recorded off; the module page says "This update adds a background service" with Enable |
 | Update through the manager, service already recorded | keeps its setting; stopped before the files change, started after if on |
 | Module with a service, no record (copied in, another installer) | "Service found, not enabled"; found when the manager starts or lists modules |

@@ -134,8 +134,9 @@ is not running nothing trims it, so a chatty service's log grows). The module pa
 **When it runs.** A first install through the manager switches the service
 on and starts it. An update that adds a service to a module that had none
 installs it switched off; the module page says "This update adds a background
-service" and offers Enable. So does a dependency (`requires_modules`) that an
-update pulls in. An update keeps whatever the user chose, stopping
+service" and offers Enable. A module installed only because another one
+requires it (`requires_modules`) never has its service switched on: it shows
+as "Service found, not enabled" until the user enables it. An update keeps whatever the user chose, stopping
 the service before the files change and starting it again after if it is on.
 A module that arrives any other way (copied in, another installer) is shown
 as "Service found, not enabled" and is never started on its own. The switch

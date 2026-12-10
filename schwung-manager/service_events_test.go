@@ -538,9 +538,9 @@ func repoEntry(id string, deps ...string) CatalogModule {
 	return e
 }
 
-// A dependency that an UPDATE pulls in is installed with its service off: an
-// update must not be able to add an always-on process by naming a dependency.
-// The same dependency pulled in by a first install is on.
+// A dependency's service starts off, whether an update or a first install
+// pulled it in: only the module the user chose is switched on. It shows as
+// "found, not enabled", with Enable.
 func TestServiceDependencyOfUpdateIsOff(t *testing.T) {
 	rs := newMultiReleaseServer(t)
 	rs.publish(t, "parent", false)
@@ -554,27 +554,37 @@ func TestServiceDependencyOfUpdateIsOff(t *testing.T) {
 	if err := app.installModule(app.findCatalogModule("parent")); err != nil {
 		t.Fatal(err)
 	}
-	rec, ok := recordOf(t, app, "dep")
-	if !ok || rec.Enabled || !rec.UpdateAdded {
-		t.Fatalf("dep record = %+v (present %v), want off with the update notice", rec, ok)
-	}
-	if app.services.isSupervised("dep") {
-		t.Fatal("the dependency's service started")
-	}
+	assertDependencyOff(t, app)
 }
 
-func TestServiceDependencyOfFirstInstallIsOn(t *testing.T) {
+func TestServiceDependencyOfFirstInstallIsOff(t *testing.T) {
 	rs := newMultiReleaseServer(t)
-	rs.publish(t, "parent", false)
+	rs.publish(t, "parent", true)
 	rs.publish(t, "dep", true)
 	app := newServicesApp(t, repoEntry("parent", "dep"), repoEntry("dep"))
 	if err := app.installModule(app.findCatalogModule("parent")); err != nil {
 		t.Fatal(err)
 	}
-	if rec, ok := recordOf(t, app, "dep"); !ok || !rec.Enabled {
-		t.Fatalf("dep record = %+v (present %v), want on", rec, ok)
+	assertDependencyOff(t, app)
+	// The module the user chose is on.
+	if rec, ok := recordOf(t, app, "parent"); !ok || !rec.Enabled {
+		t.Fatalf("parent record = %+v (present %v), want on", rec, ok)
 	}
-	waitState(t, app, "dep", svcRunning)
+	waitState(t, app, "parent", svcRunning)
+}
+
+func assertDependencyOff(t *testing.T, app *App) {
+	t.Helper()
+	if rec, ok := recordOf(t, app, "dep"); ok {
+		t.Fatalf("dep got a record %+v; a dependency's service starts off", rec)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if app.services.isSupervised("dep") {
+		t.Fatal("the dependency's service started")
+	}
+	if got := serviceState(app, "dep"); got != svcNotEnabled {
+		t.Errorf("dep state = %q, want %q", got, svcNotEnabled)
+	}
 }
 
 // A switch made while an update is changing a module's files waits for the

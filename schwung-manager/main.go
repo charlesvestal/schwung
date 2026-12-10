@@ -1660,11 +1660,10 @@ func (app *App) installModule(mod *CatalogModule) error {
 // `seen` breaks cycles. Two modules that require each other is a catalog
 // mistake rather than something to support, but it must not hang the manager.
 //
-// underUpdate is true for a dependency pulled in by an update (of the module
-// that requires it, or of one further up). Its service is recorded off, as
-// for an update that adds a service: an update must not be able to add an
-// always-on process by naming a dependency.
-func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, underUpdate bool) error {
+// asDependency is true for a module installed because another one requires
+// it. Its service is not switched on: only the module the user chose gets
+// that, so naming a dependency cannot add an always-on process.
+func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, asDependency bool) error {
 	if seen[mod.ID] {
 		return nil
 	}
@@ -1685,7 +1684,7 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, 
 			return fmt.Errorf("%s requires %q, which is not in the catalog", mod.ID, depID)
 		}
 		app.logger.Info("installing dependency", "id", mod.ID, "dep", depID)
-		if err := app.installModuleWithDeps(dep, seen, underUpdate || existed); err != nil {
+		if err := app.installModuleWithDeps(dep, seen, true); err != nil {
 			return fmt.Errorf("%s requires %s, which failed to install: %w",
 				mod.ID, depID, err)
 		}
@@ -1725,7 +1724,7 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, 
 	}
 
 	// A running service is stopped before its files change.
-	svcPre := app.services.BeforeInstall(mod.ID, existed, underUpdate)
+	svcPre := app.services.BeforeInstall(mod.ID, existed, asDependency)
 
 	// Extract into staging, then rename each file into place -- never tar
 	// straight over the live directory, which rewrites a mapped dsp.so at the
