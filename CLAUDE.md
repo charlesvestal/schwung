@@ -1938,7 +1938,11 @@ switches sign-in off (every page then shows a banner). Design:
 **A module can run a background process: `"service": {"exec": "service.sh"}`
 in `module.json`**, started and supervised by schwung-manager
 (`service_*.go`), as `ableton`, nice 10, cores 0-2, idle I/O, own session, so
-it survives a manager restart and is adopted from `services/<id>.pid`. Only a
+it survives a manager restart and is adopted from `services/<id>.pid` (pid +
+start time, never the command line). The limits are set by the manager
+binary's own launcher mode on itself before it execs the service, never on a
+manager thread (Go parks the main thread with them). A service is keyed by
+its FOLDER, and its record binds that folder and exec. Only a
 FIRST install through the manager switches it on; an update that adds one
 records it off, and a module copied in by hand is "found, not enabled", never
 started: anyone who can write files must not get an always-on process from
