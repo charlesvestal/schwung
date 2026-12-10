@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -86,4 +87,34 @@ func TestServiceOwnershipReadsEnvironment(t *testing.T) {
 		t.Errorf("the test process (pid %d) was taken for a service", os.Getpid())
 	}
 	_ = fmt.Sprint
+}
+
+// After a run ends, the manager signals what is left of its group while the
+// leader is still an unreaped zombie, so its pid (the group id) cannot have
+// been given to another process yet.
+func TestServiceGroupCleanupHappensBeforeReaping(t *testing.T) {
+	m, base := newTestServiceManager(t, newSvcFakeClock())
+	plantServiceModule(t, base, "utilities", "zomb", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nsleep 4949 &\nexit 1\n")
+	states := make(chan string, 16)
+	m.beforeReap = func(pid int) {
+		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		s := string(raw)
+		if i := strings.LastIndexByte(s, ')'); i > 0 && i+2 < len(s) {
+			states <- s[i+2 : i+3]
+		} else {
+			states <- "gone"
+		}
+	}
+	if err := m.Start("zomb"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case st := <-states:
+		if st != "Z" {
+			t.Fatalf("leader state at group cleanup = %q, want Z (exited, not reaped)", st)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no group cleanup seen")
+	}
 }

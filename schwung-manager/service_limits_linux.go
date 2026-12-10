@@ -154,3 +154,50 @@ func processBelongsToService(pid int, id string, uid uint32) bool {
 	}
 	return false
 }
+
+// waitExitNoReap blocks until pid (a child of this process) exits, without
+// reaping it, and reports whether it exited with code 0. ok is false if the
+// call failed; the caller then reaps it the usual way.
+func waitExitNoReap(pid int) (clean, ok bool) {
+	const (
+		pPID      = 1
+		wNoWait   = 0x01000000
+		cldExited = 1
+	)
+	var info [128]byte // siginfo_t
+	for {
+		_, _, e := syscall.Syscall6(syscall.SYS_WAITID, pPID, uintptr(pid),
+			uintptr(unsafe.Pointer(&info[0])), syscall.WEXITED|wNoWait, 0, 0)
+		if e == syscall.EINTR {
+			continue
+		}
+		if e != 0 {
+			return false, false
+		}
+		break
+	}
+	code := *(*int32)(unsafe.Pointer(&info[8]))    // si_code
+	status := *(*int32)(unsafe.Pointer(&info[24])) // si_status
+	return code == cldExited && status == 0, true
+}
+
+// groupHasOthers reports whether process group pgid has a live member other
+// than its leader. The leader may be an unreaped zombie, which still counts
+// as a member for kill(-pgid, 0), so /proc is read instead.
+func groupHasOthers(pgid int) bool {
+	dirs, err := os.ReadDir("/proc")
+	if err != nil {
+		return killGroup(pgid, 0) == nil
+	}
+	for _, d := range dirs {
+		pid, err := strconv.Atoi(d.Name())
+		if err != nil || pid == pgid {
+			continue
+		}
+		id, ok := processIdentity(pid)
+		if ok && !id.zombie && id.pgid == pgid {
+			return true
+		}
+	}
+	return false
+}

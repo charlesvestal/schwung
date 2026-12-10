@@ -67,6 +67,8 @@ type ServiceManager struct {
 	// onSpawn, when set, is told the pid of every process started. Tests use
 	// it to kill whatever they started, even when they fail.
 	onSpawn func(pid int)
+	// beforeReap, when set, is called just before a leader is reaped (tests).
+	beforeReap func(pid int)
 
 	mu       sync.Mutex
 	runs     map[string]*serviceRun
@@ -495,36 +497,65 @@ func (m *ServiceManager) appendLog(id, msg string) {
 }
 
 // watchChild waits for a service the manager started.
+//
+// On Linux the leader's exit is noticed without reaping it (waitid with
+// WNOWAIT). Until it is reaped, its pid stays reserved, so the group id the
+// manager signals cannot have been handed to another process. The group is
+// cleaned up first; only then is the leader reaped. Elsewhere the leader is
+// reaped first, as before.
 func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, string) {
 	pid := cmd.Process.Pid
-	exited := make(chan struct{})
+	gone := make(chan struct{})   // the leader has exited (on Linux: not yet reaped)
+	reap := make(chan struct{})   // closed to let the leader be reaped
+	reaped := make(chan struct{}) // cmd.Wait has returned
+	var clean, known bool
 	go func() {
+		clean, known = waitExitNoReap(pid)
+		if known {
+			close(gone)
+			<-reap
+		}
 		cmd.Wait()
-		close(exited)
+		if !known {
+			clean = cmd.ProcessState.Success()
+			close(gone)
+		}
+		close(reaped)
 	}()
+	var reapOnce sync.Once
+	release := func() {
+		if m.beforeReap != nil {
+			m.beforeReap(pid)
+		}
+		reapOnce.Do(func() { close(reap) })
+		<-reaped
+	}
 	select {
-	case <-exited:
+	case <-gone:
 		os.Remove(m.pidPath(r.decl.ID))
-		ps := cmd.ProcessState
-		if ps.Success() {
+		if clean {
 			// Finished on purpose, and so is everything it started: a child
 			// left running would be outside supervision, and Enable would
 			// start a second copy beside it. TERM, then KILL after the stop
 			// timeout. (A child that called setsid has its own group and is
 			// out of reach.)
-			if killGroup(pid, 0) == nil {
-				m.terminate(pid, exited, "", r.decl.ID)
+			if groupHasOthers(pid) {
+				m.terminate(pid, gone, "", r.decl.ID)
 			}
+			release()
 			m.appendLog(r.decl.ID, "exited with code 0")
 			return endClean, ""
 		}
 		// Anything the service left behind in its group goes with it, so a
 		// restart does not run next to an orphan of the last run.
 		killGroup(pid, syscall.SIGKILL)
-		m.appendLog(r.decl.ID, "ended: "+ps.String())
-		return endCrash, ps.String()
+		release()
+		why := cmd.ProcessState.String()
+		m.appendLog(r.decl.ID, "ended: "+why)
+		return endCrash, why
 	case <-r.stopCh:
-		m.terminate(pid, exited, "", r.decl.ID)
+		m.terminate(pid, gone, "", r.decl.ID)
+		release()
 		os.Remove(m.pidPath(r.decl.ID))
 		m.appendLog(r.decl.ID, "stopped")
 		return endStopped, ""
@@ -540,8 +571,10 @@ func (m *ServiceManager) watchAdopted(r *serviceRun, pid int, start string) (run
 		select {
 		case <-m.clock.After(m.pollInterval):
 			if !m.ownsProcess(pid, start, r.decl.ID) {
+				// Gone, or no longer provably this service: its pid may name
+				// another process now, so nothing is signalled. Children it
+				// left in its group are not reached.
 				os.Remove(m.pidPath(r.decl.ID))
-				killGroup(pid, syscall.SIGKILL)
 				m.appendLog(r.decl.ID, "ended (adopted; exit status unknown)")
 				return endCrash, "ended while adopted; exit status unknown"
 			}
@@ -558,8 +591,9 @@ func (m *ServiceManager) watchAdopted(r *serviceRun, pid int, start string) (run
 
 // terminate sends SIGTERM to a service's process group and SIGKILL after
 // stopTimeout if anything in the group is still there. exited, when given, is
-// closed once the manager has reaped the group leader; without it (an adopted
-// service) the leader is checked by pid and start time.
+// closed once the manager's own child has exited; without it (an adopted
+// service) the leader is checked by pid and start time, and nothing is
+// signalled once it no longer checks out.
 func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start, id string) {
 	if pgid <= 1 {
 		return
@@ -594,7 +628,7 @@ func (m *ServiceManager) terminate(pgid int, exited <-chan struct{}, start, id s
 	signal(syscall.SIGTERM)
 	deadline := m.clock.After(m.stopTimeout)
 	for {
-		if !leaderAlive() && killGroup(pgid, 0) != nil {
+		if !leaderAlive() && !groupHasOthers(pgid) {
 			return
 		}
 		select {

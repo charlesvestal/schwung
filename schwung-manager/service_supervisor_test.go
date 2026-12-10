@@ -742,3 +742,31 @@ func TestServiceRunsInItsOwnSession(t *testing.T) {
 			st.PID, id.sid, id.pgid)
 	}
 }
+
+// When an adopted service's leader goes, the manager cannot prove what its
+// pid now names, so it signals nothing: a child left in the old group is left
+// alone rather than risking a signal to a stranger.
+func TestServiceAdoptedExitSignalsNothing(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	dir := plantServiceModule(t, base, "utilities", "adoptexit", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nsleep 4747 &\necho $! > child.pid\nwhile [ ! -f stop ]; do sleep 0.05; done\nexit 0\n")
+	enableRecord(t, base, "adoptexit")
+	old := startDetachedService(t, base, "adoptexit", filepath.Join(dir, "service.sh"))
+	waitUntil(t, "child", 5*time.Second, func() bool { return len(childPIDs(t, filepath.Join(dir, "child.pid"))) == 1 })
+	child := childPIDs(t, filepath.Join(dir, "child.pid"))[0]
+	t.Cleanup(func() { syscall.Kill(child, syscall.SIGKILL) })
+	m.StartAll()
+	waitUntil(t, "adopted", 5*time.Second, func() bool {
+		st, _ := m.runtimeStatus("adoptexit")
+		return st.PID == old.Process.Pid
+	})
+	os.WriteFile(filepath.Join(dir, "stop"), nil, 0o644)
+	waitUntil(t, "noticed", 5*time.Second, func() bool {
+		st, _ := m.runtimeStatus("adoptexit")
+		return st.PID != old.Process.Pid
+	})
+	m.Stop("adoptexit")
+	if !processAlive(child) {
+		t.Fatal("the manager signalled the group of an adopted leader it could no longer identify")
+	}
+}

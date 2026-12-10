@@ -47,3 +47,10 @@ func processIdentity(pid int) (procIdentity, bool) {
 // processBelongsToService cannot read another process's environment here;
 // the start-time and session checks are all there is.
 func processBelongsToService(pid int, id string, uid uint32) bool { return true }
+
+// waitExitNoReap is Linux only; here the caller reaps first.
+func waitExitNoReap(pid int) (clean, ok bool) { return false, false }
+
+// groupHasOthers: here the leader has already been reaped, so any member left
+// is another process.
+func groupHasOthers(pgid int) bool { return killGroup(pgid, 0) == nil }
