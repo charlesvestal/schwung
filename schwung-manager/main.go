@@ -1923,11 +1923,10 @@ const (
 )
 
 func (app *App) moduleRedirect(w http.ResponseWriter, r *http.Request, id, flash, kind string) {
-	// Where the form said it came from. This is the only reliable signal we
-	// have: every response sets `Referrer-Policy: no-referrer`, so the Referer
-	// below is ALWAYS empty and the fallback fired every time -- which is why
-	// installing from the module list dumped you on the module's detail page
-	// instead of leaving you where you were.
+	// Where the form said it came from. This comes first: the Referer used
+	// to be always empty (the policy was no-referrer), and relying on it is
+	// how installing from the module list once dumped you on the module's
+	// detail page instead of leaving you where you were.
 	dest := safeReturnTo(r.FormValue("return_to"))
 	if dest == "" {
 		// A Referer is an absolute URL when it is sent at all, so reduce it to

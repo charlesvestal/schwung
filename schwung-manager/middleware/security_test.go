@@ -71,3 +71,14 @@ func TestCSRFRequiresThisOrigin(t *testing.T) {
 		}
 	}
 }
+
+// Under no-referrer browsers send `Origin: null` on the manager's own form
+// posts, which the origin check refuses: every form in the manager broke.
+func TestSecurityHeadersKeepSameOriginReferrer(t *testing.T) {
+	rec := httptest.NewRecorder()
+	SecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {})).
+		ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if got := rec.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q, want same-origin", got)
+	}
+}

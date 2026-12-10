@@ -1,7 +1,7 @@
 // Where a module install/update sends you afterwards.
 //
-// moduleRedirect used to read only the Referer, and every response sets
-// `Referrer-Policy: no-referrer` — so the header is always absent and the
+// moduleRedirect used to read only the Referer, and every response then set
+// `Referrer-Policy: no-referrer` — so the header was always absent and the
 // `/modules/<id>` fallback fired on every install. Installing from the module
 // list therefore dumped you on that module's detail page, which is the whole
 // complaint: with a filter set and several modules to install, you lost your

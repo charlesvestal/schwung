@@ -452,7 +452,7 @@
 
     /* The filter travels with the install POST too, so the reload after it
      * lands back on the same view rather than on the module's detail page
-     * (the server's Referer fallback, which no-referrer makes unreachable). */
+     * (return_to comes before the server's Referer fallback). */
     function syncReturnTo() {
         var q = '/modules';
         var inputs = document.querySelectorAll('.js-return-to');
