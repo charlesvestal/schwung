@@ -99,6 +99,22 @@ func (rs *releaseServer) publish(t *testing.T, id, version string, withService b
 	rs.tarball = buildTarball(t, id, serviceModuleFiles(id, version, withService))
 }
 
+// postTarball installs a tarball through the custom-install upload form.
+func postTarball(t *testing.T, app *App, tarball []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	mw.WriteField("source", "tarball")
+	fw, _ := mw.CreateFormFile("file", "custom.tar.gz")
+	fw.Write(tarball)
+	mw.Close()
+	r := httptest.NewRequest(http.MethodPost, "/modules/install-custom", &body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	app.handleCustomInstall(w, r)
+	return w
+}
+
 func newServicesApp(t *testing.T, catalog ...CatalogModule) *App {
 	t.Helper()
 	app := depsApp(t, catalog)
@@ -401,16 +417,7 @@ func TestServiceCustomTarballInstallRecordsOn(t *testing.T) {
 	}
 	app.tmpl = tmpl
 
-	var body bytes.Buffer
-	mw := multipart.NewWriter(&body)
-	mw.WriteField("source", "tarball")
-	fw, _ := mw.CreateFormFile("file", "custom.tar.gz")
-	fw.Write(buildTarball(t, "custom", serviceModuleFiles("custom", "1.0.0", true)))
-	mw.Close()
-	r := httptest.NewRequest(http.MethodPost, "/modules/install-custom", &body)
-	r.Header.Set("Content-Type", mw.FormDataContentType())
-	w := httptest.NewRecorder()
-	app.handleCustomInstall(w, r)
+	w := postTarball(t, app, buildTarball(t, "custom", serviceModuleFiles("custom", "1.0.0", true)))
 
 	if loc := w.Header().Get("Location"); !strings.Contains(loc, "Installed+custom") ||
 		!strings.Contains(loc, "background+service") {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 // serviceIDRe limits a service id to what is safe as a file name: the id names
@@ -15,7 +16,9 @@ import (
 var serviceIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 // serviceDecl is a module's `service` block, resolved against where the module
-// is installed. Err is set when the block is present but refused; such a
+// is installed. ID is the module's FOLDER name, which the manifest's id must
+// match: findModuleDir, uninstall and the record all key by folder, so a
+// manifest naming another module's id cannot borrow that module's record. Err is set when the block is present but refused; such a
 // service is listed (so the page can say why) and never started.
 type serviceDecl struct {
 	ID        string
@@ -41,15 +44,16 @@ func parseServiceDecl(manifestPath, moduleDir string) *serviceDecl {
 	if err := json.Unmarshal(raw, &doc); err != nil || len(doc.Service) == 0 || string(doc.Service) == "null" {
 		return nil
 	}
-	d := &serviceDecl{ID: doc.ID, Name: doc.Name, ModuleDir: moduleDir}
-	if d.ID == "" {
-		d.ID = filepath.Base(moduleDir)
-	}
+	d := &serviceDecl{ID: filepath.Base(moduleDir), Name: doc.Name, ModuleDir: moduleDir}
 	if d.Name == "" {
 		d.Name = d.ID
 	}
 	if !serviceIDRe.MatchString(d.ID) {
-		d.Err = fmt.Errorf("service: module id %q must match [a-z0-9][a-z0-9_-]*", d.ID)
+		d.Err = fmt.Errorf("service: module folder %q is not a module id ([a-z0-9][a-z0-9_-]*)", d.ID)
+		return d
+	}
+	if doc.ID != d.ID {
+		d.Err = fmt.Errorf("service: module id %q does not match its folder name %q", doc.ID, d.ID)
 		return d
 	}
 	// The block takes exec and nothing else. Refusing unknown keys also means
@@ -80,10 +84,14 @@ func parseServiceDecl(manifestPath, moduleDir string) *serviceDecl {
 }
 
 // scanServices walks every installed module and returns the services they
-// declare, keyed by module id. This is the only discovery: it runs when the
+// declare, keyed by folder name. This is the only discovery: it runs when the
 // manager starts and whenever services are listed, never in the background.
+//
+// A folder name found in more than one install folder is refused everywhere:
+// which copy is "the" module would otherwise depend on scan order.
 func scanServices(basePath string) map[string]*serviceDecl {
-	out := map[string]*serviceDecl{}
+	copies := map[string][]string{} // folder name -> module dirs with a module.json
+	var order []string
 	for _, dir := range moduleInstallDirs(basePath) {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
@@ -94,15 +102,33 @@ func scanServices(basePath string) map[string]*serviceDecl {
 				continue
 			}
 			modDir := filepath.Join(dir, e.Name())
-			d := parseServiceDecl(filepath.Join(modDir, "module.json"), modDir)
-			if d == nil {
+			if _, err := os.Stat(filepath.Join(modDir, "module.json")); err != nil {
 				continue
 			}
-			if _, dup := out[d.ID]; dup {
-				continue // first install dir wins, as in findModuleDir
+			if copies[e.Name()] == nil {
+				order = append(order, e.Name())
 			}
-			out[d.ID] = d
+			copies[e.Name()] = append(copies[e.Name()], modDir)
 		}
+	}
+	out := map[string]*serviceDecl{}
+	for _, name := range order {
+		dirs := copies[name]
+		var d *serviceDecl
+		for _, modDir := range dirs {
+			if d = parseServiceDecl(filepath.Join(modDir, "module.json"), modDir); d != nil {
+				break
+			}
+		}
+		if d == nil {
+			continue
+		}
+		if len(dirs) > 1 {
+			d.Err = fmt.Errorf("service: module %q is installed more than once (%s)",
+				name, strings.Join(dirs, ", "))
+			d.ExecAbs = ""
+		}
+		out[name] = d
 	}
 	return out
 }

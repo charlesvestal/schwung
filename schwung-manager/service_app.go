@@ -11,15 +11,6 @@ import (
 	"net/url"
 )
 
-// serviceIDForInstall is the id a just-installed module's service is filed
-// under: the manifest's id, else the folder name, as scanServices does.
-func serviceIDForInstall(manifestID, dirName string) string {
-	if manifestID != "" {
-		return manifestID
-	}
-	return dirName
-}
-
 // serviceFlashSuffix is appended to an install or update message (already in
 // the + for space form the redirects use).
 func (app *App) serviceFlashSuffix(id string) string {

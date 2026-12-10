@@ -625,7 +625,7 @@ func (m *ServiceManager) StartAll() {
 		if a == nil {
 			continue
 		}
-		if recs[id].Enabled {
+		if recs[id].enabledFor(d) {
 			m.logger.Info("service adopted", "id", id, "pid", a.pid)
 			m.startDecl(d, a)
 			continue
@@ -637,7 +637,7 @@ func (m *ServiceManager) StartAll() {
 		}(id, a)
 	}
 	for id, d := range decls {
-		if d.Err == nil && recs[id].Enabled {
+		if recs[id].enabledFor(d) {
 			m.startDecl(d, nil) // no-op for the adopted ones
 		}
 	}

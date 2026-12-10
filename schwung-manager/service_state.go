@@ -14,9 +14,22 @@ import (
 // UpdateAdded marks a service that an UPDATE introduced. It is recorded off,
 // and the module page offers Enable with a notice. Kept in the file so the
 // notice survives a manager restart.
+//
+// Dir and Exec are the module folder and exec the user (or the first install)
+// switched on. A service starts only while both still match what is on disk,
+// so a folder dropped in under another module's id, or a manifest edited to
+// point elsewhere, is "not enabled" until the user enables it again.
 type serviceRecord struct {
-	Enabled     bool `json:"enabled"`
-	UpdateAdded bool `json:"update_added,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	UpdateAdded bool   `json:"update_added,omitempty"`
+	Dir         string `json:"dir,omitempty"`
+	Exec        string `json:"exec,omitempty"`
+}
+
+// enabledFor reports whether the record switches on this declaration: on, and
+// naming the same folder and exec.
+func (r serviceRecord) enabledFor(d *serviceDecl) bool {
+	return r.Enabled && d != nil && d.Err == nil && r.Dir == d.ModuleDir && r.Exec == d.ExecAbs
 }
 
 type serviceRecords map[string]serviceRecord

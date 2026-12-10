@@ -2260,7 +2260,7 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		categoryDir := filepath.Join(app.basePath, "modules", getInstallSubdir(componentType))
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
-		svcID := serviceIDForInstall(mj.ID, modEntry.Name())
+		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
 		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "")
 		// MERGE into place by rename (#474), never RemoveAll + rename: that
 		// was safe for a mapped dsp.so but deleted every ROM, instrument and
@@ -2356,7 +2356,7 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		categoryDir := filepath.Join(app.basePath, "modules", getInstallSubdir(componentType))
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
-		svcID := serviceIDForInstall(mj.ID, modEntry.Name())
+		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
 		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "")
 		// MERGE by rename (#474) -- see the GitHub branch above.
 		replacedNative, err := installTreeAtomically(moduleDir, destDir)

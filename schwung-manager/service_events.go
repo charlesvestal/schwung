@@ -73,7 +73,7 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 	}
 	rec, hasRec := recs[id]
 	if !ok {
-		if pre.wasRunning && rec.Enabled {
+		if pre.wasRunning && rec.enabledFor(scanServices(m.basePath)[id]) {
 			m.startIfValid(id)
 		}
 		return
@@ -96,12 +96,19 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 	}
 	switch {
 	case hasRec:
-		// Setting kept. Starting afresh also clears "failed".
-		if rec.Enabled {
+		// Setting kept. An update through the manager of the same folder may
+		// change the exec; a record for another folder stays as it is (and
+		// so "not enabled"). Starting afresh also clears "failed".
+		if rec.Enabled && rec.Dir == d.ModuleDir {
+			if rec.Exec != d.ExecAbs {
+				rec.Exec = d.ExecAbs
+				recs[id] = rec
+				m.saveRecords(recs)
+			}
 			m.startIfValid(id)
 		}
 	case !pre.existed:
-		recs[id] = serviceRecord{Enabled: true}
+		recs[id] = serviceRecord{Enabled: true, Dir: d.ModuleDir, Exec: d.ExecAbs}
 		m.saveRecords(recs)
 		m.logger.Info("service recorded on (first install)", "id", id)
 		m.startIfValid(id)
@@ -163,7 +170,7 @@ func (m *ServiceManager) Enable(id string) error {
 	if d.Err != nil {
 		return d.Err
 	}
-	if err := m.setRecord(id, serviceRecord{Enabled: true}); err != nil {
+	if err := m.setRecord(id, serviceRecord{Enabled: true, Dir: d.ModuleDir, Exec: d.ExecAbs}); err != nil {
 		return err
 	}
 	// Start replaces a finished run, which clears "failed" and "exited"; a
@@ -202,7 +209,7 @@ func (m *ServiceManager) Restart(id string) error {
 	if d == nil {
 		return fmt.Errorf("%s: %w", id, errNoService)
 	}
-	if recs, _ := m.records(); !recs[id].Enabled {
+	if recs, _ := m.records(); !recs[id].enabledFor(d) {
 		return fmt.Errorf("%s: the service is not enabled", id)
 	}
 	m.Stop(id)
@@ -276,7 +283,7 @@ func hasKey(recs serviceRecords, id string) bool {
 
 func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords, recErr error) ServiceInfo {
 	rec, hasRec := recs[id]
-	info := ServiceInfo{ID: id, Name: id, Enabled: rec.Enabled, UpdateAdded: rec.UpdateAdded}
+	info := ServiceInfo{ID: id, Name: id, Enabled: rec.enabledFor(d), UpdateAdded: rec.UpdateAdded}
 	if d != nil && d.Name != "" {
 		info.Name = d.Name
 	}
@@ -298,6 +305,9 @@ func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords, re
 		info.State, info.Since, info.PID, info.Error = rt.State, rt.Since, rt.PID, rt.Error
 	case !hasRec:
 		info.State = svcNotEnabled
+	case rec.Enabled && !rec.enabledFor(d):
+		info.State = svcNotEnabled
+		info.Error = "the module's folder or service script changed since the service was enabled; enable it again to run it"
 	case !rec.Enabled && rec.UpdateAdded:
 		info.State = svcUpdateAdd
 	case !rec.Enabled:

@@ -357,9 +357,7 @@ func TestServiceAdoptsRunningServiceOnStart(t *testing.T) {
 	m, base := newTestServiceManager(t, nil)
 	dir := plantServiceModule(t, base, "utilities", "adopt", `{"exec":"service.sh"}`,
 		"#!/bin/sh\n"+countRun+"while true; do sleep 0.05; done\n")
-	if err := saveServiceRecords(base, serviceRecords{"adopt": {Enabled: true}}); err != nil {
-		t.Fatal(err)
-	}
+	enableRecord(t, base, "adopt")
 	old := startDetachedService(t, base, "adopt", filepath.Join(dir, "service.sh"))
 	waitUntil(t, "old copy running", 5*time.Second, func() bool {
 		return countLines(filepath.Join(dir, "runs.txt")) == 1
@@ -389,9 +387,7 @@ func TestServiceDoesNotAdoptAStranger(t *testing.T) {
 	m, base := newTestServiceManager(t, nil)
 	dir := plantServiceModule(t, base, "utilities", "stranger", `{"exec":"service.sh"}`,
 		"#!/bin/sh\n"+countRun+"while true; do sleep 0.05; done\n")
-	if err := saveServiceRecords(base, serviceRecords{"stranger": {Enabled: true}}); err != nil {
-		t.Fatal(err)
-	}
+	enableRecord(t, base, "stranger")
 	other := exec.Command("sleep", "30")
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
@@ -632,6 +628,21 @@ exit 1
 		if got[i] != want[i]*time.Second {
 			t.Fatalf("backoff = %v, want %v s", got, want)
 		}
+	}
+}
+
+// enableRecord writes an enabled record for a service the way Enable does,
+// without starting it.
+func enableRecord(t *testing.T, base, id string) {
+	t.Helper()
+	d := scanServices(base)[id]
+	if d == nil || d.Err != nil {
+		t.Fatalf("no valid service %s: %+v", id, d)
+	}
+	recs, _ := loadServiceRecords(base)
+	recs[id] = serviceRecord{Enabled: true, Dir: d.ModuleDir, Exec: d.ExecAbs}
+	if err := saveServiceRecords(base, recs); err != nil {
+		t.Fatal(err)
 	}
 }
 
