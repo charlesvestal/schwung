@@ -454,7 +454,7 @@ func TestServiceDisableForgetsMissingModule(t *testing.T) {
 // gets no record and no log or pid file.
 func TestServiceRefusedAtInstallGetsNoRecord(t *testing.T) {
 	app := newServicesApp(t)
-	pre := app.services.BeforeInstall("Bad.ID", false)
+	pre := app.services.BeforeInstall("Bad.ID", false, false)
 	plantServiceModule(t, app.basePath, "utilities", "Bad.ID", `{"exec":"service.sh"}`, heartbeatScript)
 	app.services.AfterInstall("Bad.ID", pre, true)
 	if _, ok := recordOf(t, app, "Bad.ID"); ok {
@@ -493,4 +493,86 @@ func TestServiceCorruptRecordsLeaveRunningServicesAlone(t *testing.T) {
 			t.Errorf("%s: error %q does not mention services.json", info.ID, info.Error)
 		}
 	}
+}
+
+// multiReleaseServer serves release.json and a tarball for user/<id>.
+type multiReleaseServer struct {
+	srv      *httptest.Server
+	mu       sync.Mutex
+	tarballs map[string][]byte
+}
+
+func newMultiReleaseServer(t *testing.T) *multiReleaseServer {
+	t.Helper()
+	rs := &multiReleaseServer{tarballs: map[string][]byte{}}
+	rs.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rs.mu.Lock()
+		defer rs.mu.Unlock()
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		switch {
+		case len(parts) == 4 && parts[0] == "user" && parts[3] == "release.json":
+			io.WriteString(w, `{"version":"1.0.0","download_url":"`+rs.srv.URL+`/dl/`+parts[1]+`"}`)
+		case len(parts) == 2 && parts[0] == "dl" && rs.tarballs[parts[1]] != nil:
+			w.Write(rs.tarballs[parts[1]])
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(rs.srv.Close)
+	old := rawGitHubBase
+	rawGitHubBase = rs.srv.URL
+	t.Cleanup(func() { rawGitHubBase = old })
+	return rs
+}
+
+func (rs *multiReleaseServer) publish(t *testing.T, id string, withService bool) {
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+	rs.tarballs[id] = buildTarball(t, id, serviceModuleFiles(id, "1.0.0", withService))
+}
+
+func repoEntry(id string, deps ...string) CatalogModule {
+	e := catalogEntry(id)
+	e.GithubRepo = "user/" + id
+	e.RequiresModules = deps
+	return e
+}
+
+// A dependency that an UPDATE pulls in is installed with its service off: an
+// update must not be able to add an always-on process by naming a dependency.
+// The same dependency pulled in by a first install is on.
+func TestServiceDependencyOfUpdateIsOff(t *testing.T) {
+	rs := newMultiReleaseServer(t)
+	rs.publish(t, "parent", false)
+	rs.publish(t, "dep", true)
+	app := newServicesApp(t, repoEntry("parent"), repoEntry("dep"))
+	if err := app.installModule(app.findCatalogModule("parent")); err != nil {
+		t.Fatal(err)
+	}
+	// The update adds the dependency.
+	app.catalogSvc.catalog.Modules = []CatalogModule{repoEntry("parent", "dep"), repoEntry("dep")}
+	if err := app.installModule(app.findCatalogModule("parent")); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok := recordOf(t, app, "dep")
+	if !ok || rec.Enabled || !rec.UpdateAdded {
+		t.Fatalf("dep record = %+v (present %v), want off with the update notice", rec, ok)
+	}
+	if app.services.isSupervised("dep") {
+		t.Fatal("the dependency's service started")
+	}
+}
+
+func TestServiceDependencyOfFirstInstallIsOn(t *testing.T) {
+	rs := newMultiReleaseServer(t)
+	rs.publish(t, "parent", false)
+	rs.publish(t, "dep", true)
+	app := newServicesApp(t, repoEntry("parent", "dep"), repoEntry("dep"))
+	if err := app.installModule(app.findCatalogModule("parent")); err != nil {
+		t.Fatal(err)
+	}
+	if rec, ok := recordOf(t, app, "dep"); !ok || !rec.Enabled {
+		t.Fatalf("dep record = %+v (present %v), want on", rec, ok)
+	}
+	waitState(t, app, "dep", svcRunning)
 }

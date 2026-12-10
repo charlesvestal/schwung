@@ -148,7 +148,7 @@ func TestInstallDepsBreaksCycles(t *testing.T) {
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- app.installModuleWithDeps(&cat[0], map[string]bool{}) }()
+	go func() { done <- app.installModuleWithDeps(&cat[0], map[string]bool{}, false) }()
 	select {
 	case err := <-done:
 		if err == nil {
@@ -176,7 +176,7 @@ func TestInstallDepsSkipsPresent(t *testing.T) {
 		[]byte("0.1.0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	err := app.installModuleWithDeps(&cat[0], map[string]bool{})
+	err := app.installModuleWithDeps(&cat[0], map[string]bool{}, false)
 	if err == nil || contains(err.Error(), "clap") {
 		t.Fatalf("expected to stop at dr32 own compat check, got %v", err)
 	}
@@ -188,7 +188,7 @@ func TestInstallDepsSkipsPresent(t *testing.T) {
 func TestMissingDependencyIsNamed(t *testing.T) {
 	cat := []CatalogModule{{ID: "dr32", RequiresModules: []string{"ghost"}}}
 	app := depsApp(t, cat)
-	err := app.installModuleWithDeps(&cat[0], map[string]bool{})
+	err := app.installModuleWithDeps(&cat[0], map[string]bool{}, false)
 	if err == nil {
 		t.Fatal("a dependency missing from the catalog was not reported")
 	}

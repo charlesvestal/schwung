@@ -38,15 +38,17 @@ type serviceInstallPre struct {
 	existed    bool // the module was on disk
 	hadService bool // and its old version declared a service
 	wasRunning bool // and that service was supervised, so it was stopped
+	byUpdate   bool // a dependency an update pulled in: its service starts off
 }
 
 // BeforeInstall runs just before an install or update changes a module's
 // files. It stops the module's service if it is running.
-func (m *ServiceManager) BeforeInstall(id string, existed bool) serviceInstallPre {
+// addedByUpdate marks a dependency that an update is pulling in.
+func (m *ServiceManager) BeforeInstall(id string, existed, addedByUpdate bool) serviceInstallPre {
 	if m == nil {
 		return serviceInstallPre{}
 	}
-	pre := serviceInstallPre{existed: existed}
+	pre := serviceInstallPre{existed: existed, byUpdate: addedByUpdate}
 	if existed {
 		pre.hadService = scanServices(m.basePath)[id] != nil
 	}
@@ -107,12 +109,13 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 			}
 			m.startIfValid(id)
 		}
-	case !pre.existed:
+	case !pre.existed && !pre.byUpdate:
 		recs[id] = serviceRecord{Enabled: true, Dir: d.ModuleDir, Exec: d.ExecAbs}
 		m.saveRecords(recs)
 		m.logger.Info("service recorded on (first install)", "id", id)
 		m.startIfValid(id)
-	case !pre.hadService:
+	case !pre.existed || !pre.hadService:
+		// An update added this service, directly or as a dependency.
 		recs[id] = serviceRecord{Enabled: false, UpdateAdded: true}
 		m.saveRecords(recs)
 		m.logger.Info("service recorded off (added by an update)", "id", id)

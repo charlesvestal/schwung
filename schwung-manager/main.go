@@ -1636,7 +1636,7 @@ func (app *App) downloadToTemp(url, name string) (string, error) {
 
 // installModule downloads and extracts a module from its GitHub release.
 func (app *App) installModule(mod *CatalogModule) error {
-	return app.installModuleWithDeps(mod, map[string]bool{})
+	return app.installModuleWithDeps(mod, map[string]bool{}, false)
 }
 
 // installModuleWithDeps installs `mod` and anything it declares in
@@ -1659,11 +1659,17 @@ func (app *App) installModule(mod *CatalogModule) error {
 //
 // `seen` breaks cycles. Two modules that require each other is a catalog
 // mistake rather than something to support, but it must not hang the manager.
-func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) error {
+//
+// underUpdate is true for a dependency pulled in by an update (of the module
+// that requires it, or of one further up). Its service is recorded off, as
+// for an update that adds a service: an update must not be able to add an
+// always-on process by naming a dependency.
+func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, underUpdate bool) error {
 	if seen[mod.ID] {
 		return nil
 	}
 	seen[mod.ID] = true
+	existed := app.findModuleDir(mod.ID) != ""
 
 	for _, depID := range mod.RequiresModules {
 		if depID == "" || depID == mod.ID || seen[depID] {
@@ -1679,7 +1685,7 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) 
 			return fmt.Errorf("%s requires %q, which is not in the catalog", mod.ID, depID)
 		}
 		app.logger.Info("installing dependency", "id", mod.ID, "dep", depID)
-		if err := app.installModuleWithDeps(dep, seen); err != nil {
+		if err := app.installModuleWithDeps(dep, seen, underUpdate || existed); err != nil {
 			return fmt.Errorf("%s requires %s, which failed to install: %w",
 				mod.ID, depID, err)
 		}
@@ -1719,7 +1725,7 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool) 
 	}
 
 	// A running service is stopped before its files change.
-	svcPre := app.services.BeforeInstall(mod.ID, app.findModuleDir(mod.ID) != "")
+	svcPre := app.services.BeforeInstall(mod.ID, existed, underUpdate)
 
 	// Extract into staging, then rename each file into place -- never tar
 	// straight over the live directory, which rewrites a mapped dsp.so at the
@@ -2261,7 +2267,7 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
 		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
-		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "")
+		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "", false)
 		// MERGE into place by rename (#474), never RemoveAll + rename: that
 		// was safe for a mapped dsp.so but deleted every ROM, instrument and
 		// config.json the user had in the module's folder on each reinstall.
@@ -2357,7 +2363,7 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		os.MkdirAll(categoryDir, 0755)
 		destDir := filepath.Join(categoryDir, modEntry.Name())
 		svcID := modEntry.Name() // services are keyed by folder, as findModuleDir and uninstall are
-		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "")
+		svcPre := app.services.BeforeInstall(svcID, app.findModuleDir(modEntry.Name()) != "", false)
 		// MERGE by rename (#474) -- see the GitHub branch above.
 		replacedNative, err := installTreeAtomically(moduleDir, destDir)
 		if err != nil {
