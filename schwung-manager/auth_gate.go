@@ -37,6 +37,10 @@ type AuthGate struct {
 
 	throttle *loginThrottle
 
+	// For the host check while sign-in is off; tests replace them.
+	hostname     func() (string, error)
+	interfaceIPs func() []net.IP
+
 	probeMu     sync.Mutex
 	probeAt     time.Time
 	probeBad    bool // Move answered 200 for a random token
@@ -108,6 +112,9 @@ func NewAuthGate(client *MoveAuthClient, offFile string) *AuthGate {
 		OffFile:  offFile,
 		now:      time.Now,
 		throttle: newLoginThrottle(),
+
+		hostname:     os.Hostname,
+		interfaceIPs: deviceIPs,
 	}
 }
 
@@ -195,7 +202,23 @@ func loginURL(r *http.Request) string {
 
 func (g *AuthGate) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if isLocalRequest(r) || authExemptPath(r.URL.Path) || g.Off() {
+		if isLocalRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if g.Off() {
+			// Sign-in is off, so nothing else stops a DNS-rebinding page
+			// (a name the attacker controls, resolving to this Move) from
+			// using the manager through a browser on the network.
+			if !g.ownHostName(r.Host) {
+				http.Error(w, "This address is not this Move. Use move.local or its IP address.",
+					http.StatusMisdirectedRequest)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		if authExemptPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -223,6 +246,51 @@ func (g *AuthGate) Middleware(next http.Handler) http.Handler {
 			http.Redirect(w, r, loginURL(r), http.StatusSeeOther)
 		}
 	})
+}
+
+// ownHostName reports whether a request's Host names this device: move.local,
+// <hostname>.local, localhost, or one of its own IP addresses.
+func (g *AuthGate) ownHostName(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+	switch host {
+	case "move.local", "localhost":
+		return true
+	}
+	if name, err := g.hostname(); err == nil && name != "" && host == strings.ToLower(name)+".local" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	for _, own := range g.interfaceIPs() {
+		if own.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// deviceIPs is every address on this device's interfaces.
+func deviceIPs() []net.IP {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var ips []net.IP
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			ips = append(ips, n.IP)
+		}
+	}
+	return ips
 }
 
 func writeAuthJSON(w http.ResponseWriter, status int, body string) {

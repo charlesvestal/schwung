@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -147,7 +148,7 @@ func TestAuthGateEscapeHatch(t *testing.T) {
 	if err := os.WriteFile(g.OffFile, nil, 0644); err != nil {
 		t.Fatal(err)
 	}
-	if rec := serve(g, httptest.NewRequest("GET", "/files", nil), lan); rec.Code != 200 {
+	if rec := serve(g, httptest.NewRequest("GET", "http://move.local:7700/files", nil), lan); rec.Code != 200 {
 		t.Errorf("escape hatch on: status %d, want 200", rec.Code)
 	}
 	if !g.Off() {
@@ -194,5 +195,49 @@ func TestAuthGateRefusesWhenMoveAcceptsAnyToken(t *testing.T) {
 	req.Header.Set(moveTokenCookie, "junk3")
 	if rec := serve(g, req, lan); rec.Code != http.StatusUnauthorized {
 		t.Errorf("junk token after Move recovered: status %d, want 401", rec.Code)
+	}
+}
+
+// While sign-in is switched off, a DNS-rebinding page (attacker.example
+// resolving to the Move) could drive the manager from a browser on the
+// network. Only this device's own names and addresses are answered then.
+func TestAuthGateOffAcceptsOnlyOwnHostNames(t *testing.T) {
+	g, _ := newTestGate(t)
+	g.hostname = func() (string, error) { return "mymove", nil }
+	g.interfaceIPs = func() []net.IP { return []net.IP{net.ParseIP("192.168.1.20"), net.ParseIP("fe80::1")} }
+	if err := os.WriteFile(g.OffFile, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	get := func(host, remote string) int {
+		req := httptest.NewRequest("GET", "/files", nil)
+		req.Host = host
+		return serve(g, req, remote).Code
+	}
+	for host, want := range map[string]int{
+		"move.local:7700":     200,
+		"MOVE.LOCAL.:7700":    200,
+		"mymove.local:7700":   200,
+		"localhost:7700":      200,
+		"192.168.1.20:7700":   200,
+		"[fe80::1]:7700":      200,
+		"127.0.0.1:7700":      200,
+		"attacker.example":    http.StatusMisdirectedRequest,
+		"10.9.9.9:7700":       http.StatusMisdirectedRequest,
+		"move.local.evil.com": http.StatusMisdirectedRequest,
+	} {
+		if got := get(host, lan); got != want {
+			t.Errorf("sign-in off, Host %q: status %d, want %d", host, got, want)
+		}
+	}
+	// The device's own tools are not affected.
+	if got := get("whatever", "127.0.0.1:5000"); got != 200 {
+		t.Errorf("sign-in off, local request: status %d, want 200", got)
+	}
+	// With sign-in on, the name does not matter: no cookie goes to a
+	// rebinding name, so the gate refuses anyway.
+	os.Remove(g.OffFile)
+	g.offChecked = time.Time{}
+	if got := get("attacker.example", lan); got != http.StatusSeeOther {
+		t.Errorf("sign-in on, Host attacker.example: status %d, want the sign-in redirect", got)
 	}
 }
