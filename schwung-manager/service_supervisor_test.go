@@ -535,3 +535,63 @@ func TestTrimServiceLogConcurrent(t *testing.T) {
 func processAlive(pid int) bool {
 	return pid > 1 && syscall.Kill(pid, 0) == nil && processCmdline(pid) != ""
 }
+
+func childPIDs(t *testing.T, path string) []int {
+	t.Helper()
+	raw, _ := os.ReadFile(path)
+	var pids []int
+	for _, f := range strings.Fields(string(raw)) {
+		if n, err := strconv.Atoi(f); err == nil {
+			pids = append(pids, n)
+		}
+	}
+	return pids
+}
+
+// A service that backgrounds a child and exits 0 does not leave the child
+// running: the group goes with the run, so Disable and Uninstall leave
+// nothing behind and Enable cannot start a second copy beside it.
+func TestServiceCleanExitTakesItsGroup(t *testing.T) {
+	m, base := newTestServiceManager(t, nil)
+	dir := plantServiceModule(t, base, "utilities", "forky", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nsleep 4343 &\necho $! >> children.txt\nexit 0\n")
+	if err := m.Start("forky"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "exited", 5*time.Second, func() bool { return m.stateOf("forky") == "exited" })
+	kids := childPIDs(t, filepath.Join(dir, "children.txt"))
+	if len(kids) != 1 {
+		t.Fatalf("children = %v", kids)
+	}
+	t.Cleanup(func() { syscall.Kill(kids[0], syscall.SIGKILL) })
+	waitUntil(t, "child gone", 3*time.Second, func() bool { return !processAlive(kids[0]) })
+}
+
+// After a crash, whatever the run left in its group is killed before the
+// restart.
+func TestServiceCrashTakesItsGroup(t *testing.T) {
+	m, base := newTestServiceManager(t, newSvcFakeClock())
+	dir := plantServiceModule(t, base, "utilities", "crashfork", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nsleep 4646 &\necho $! >> children.txt\nexit 1\n")
+	if err := m.Start("crashfork"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "failed", 10*time.Second, func() bool { return m.stateOf("crashfork") == "failed" })
+	kids := childPIDs(t, filepath.Join(dir, "children.txt"))
+	t.Cleanup(func() {
+		for _, k := range kids {
+			syscall.Kill(k, syscall.SIGKILL)
+		}
+	})
+	if len(kids) != 5 {
+		t.Fatalf("children = %v, want one per run", kids)
+	}
+	waitUntil(t, "children gone", 3*time.Second, func() bool {
+		for _, k := range kids {
+			if processAlive(k) {
+				return false
+			}
+		}
+		return true
+	})
+}

@@ -107,13 +107,16 @@ supervises it:
 is not running nothing trims it, so a chatty service's log grows). The module page
   shows the last 50 lines.
 - **Exit code 0 means finished on purpose**: the service is not restarted
-  ("exited"). Any other exit, or a signal, restarts it after 1 s, then 2, 4,
+  ("exited"), and anything it left running in its group is stopped. Any other exit, or a signal, restarts it after 1 s, then 2, 4,
   ... up to 60 s. Five crashes in a row, each within 30 s of starting, mark it
   "failed", and it is left alone until the user restarts it, switches it off
   and on, or the module is updated. A run longer than 5 minutes resets the
   backoff.
 - Stop is SIGTERM to the process group, then SIGKILL after 10 s. Handle
-  SIGTERM if you have state to save.
+  SIGTERM if you have state to save. The group also goes when the service
+  ends on its own, with any exit code: a child left running in the
+  background is stopped with it. A child that calls `setsid` leaves the group
+  and is out of the manager's reach; do not do that.
 - Services keep running when the manager restarts (and across
   `restart-move.sh`, which does not restart the manager). The manager writes
   `services/<id>.pid` and, when it starts, adopts a service that is still

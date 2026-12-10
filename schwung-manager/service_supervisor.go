@@ -482,6 +482,14 @@ func (m *ServiceManager) watchChild(r *serviceRun, cmd *exec.Cmd) (runEnd, strin
 		os.Remove(m.pidPath(r.decl.ID))
 		ps := cmd.ProcessState
 		if ps.Success() {
+			// Finished on purpose, and so is everything it started: a child
+			// left running would be outside supervision, and Enable would
+			// start a second copy beside it. TERM, then KILL after the stop
+			// timeout. (A child that called setsid has its own group and is
+			// out of reach.)
+			if killGroup(pid, 0) == nil {
+				m.terminate(pid, exited)
+			}
 			m.appendLog(r.decl.ID, "exited with code 0")
 			return endClean, ""
 		}
