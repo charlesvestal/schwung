@@ -3,7 +3,9 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -26,13 +28,36 @@ func writeServicePIDFile(path string, pid int) error {
 	if !ok {
 		return fmt.Errorf("process %d is gone", pid)
 	}
-	return os.WriteFile(path, []byte(strconv.Itoa(pid)+"\n"+id.start+"\n"), 0o644)
+	// A temp file renamed over the path: a symlink there is replaced, never
+	// written through.
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".pid.*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+	if _, err := tmp.WriteString(strconv.Itoa(pid) + "\n" + id.start + "\n"); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 // readServicePIDFile reads what writeServicePIDFile wrote. A file without a
 // start time (or anything else) is not usable.
 func readServicePIDFile(path string) (pid int, start string, ok bool) {
-	raw, err := os.ReadFile(path)
+	f, err := openServiceFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		return 0, "", false
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, 256))
 	if err != nil {
 		return 0, "", false
 	}

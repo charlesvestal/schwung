@@ -453,9 +453,9 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	if err := trimServiceLog(logPath, serviceLogMax, serviceLogKeep); err != nil {
 		m.logger.Warn("service log trim", "id", d.ID, "err", err)
 	}
-	logf, err := os.OpenFile(logPath, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	logf, err := openServiceFile(logPath, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", logPath, err)
+		return nil, fmt.Errorf("opening the service log: %w", err)
 	}
 	defer logf.Close() // the child has its own copy once started
 	fmt.Fprintf(logf, "[schwung-manager %s] starting %s\n", time.Now().Format(time.RFC3339), d.ExecAbs)
@@ -486,7 +486,7 @@ func (m *ServiceManager) appendLog(id, msg string) {
 	if m.logPath(id) == "" {
 		return
 	}
-	f, err := os.OpenFile(m.logPath(id), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
+	f, err := openServiceFile(m.logPath(id), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return
 	}

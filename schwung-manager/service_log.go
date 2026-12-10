@@ -4,10 +4,12 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 )
 
 const (
@@ -16,6 +18,29 @@ const (
 )
 
 var trimMu sync.Mutex
+
+// openServiceFile opens a log or pid file without following a symlink, and
+// only if it is a regular file (or, with O_CREATE, does not exist yet). The
+// services folder sits under the module owner's data, so a link planted
+// there must not let the manager, running as root, write or truncate
+// whatever it points at.
+func openServiceFile(path string, flag int, perm os.FileMode) (*os.File, error) {
+	if path == "" {
+		return nil, fmt.Errorf("no path")
+	}
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	f, err := os.OpenFile(path, flag|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, perm)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return f, nil
+}
 
 // trimServiceLog cuts a log to its last `keep` bytes once it is over `max`.
 //
@@ -31,7 +56,7 @@ var trimMu sync.Mutex
 func trimServiceLog(path string, max, keep int64) error {
 	trimMu.Lock()
 	defer trimMu.Unlock()
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	f, err := openServiceFile(path, os.O_RDWR, 0)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -65,7 +90,7 @@ func trimServiceLog(path string, max, keep int64) error {
 // tailLines returns up to the last n lines of a file, reading at most the last
 // 64 KB of it.
 func tailLines(path string, n int) []string {
-	f, err := os.Open(path)
+	f, err := openServiceFile(path, os.O_RDONLY, 0)
 	if err != nil {
 		return nil
 	}
