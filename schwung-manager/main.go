@@ -4260,6 +4260,20 @@ func (app *App) handleModuleWebUIAsset(w http.ResponseWriter, r *http.Request) {
 // Main
 // ---------------------------------------------------------------------------
 
+// buildHandler wraps the routes in the middleware chain. Outermost first:
+// SecurityHeaders, CSRF, sign-in, path checks, routes. CSRF sits outside the
+// sign-in gate so the login page's GET gets its csrf_token cookie before the
+// form posts. WebSocket paths bypass CSRF (upgrades don't carry tokens).
+// auth_wiring_test.go drives this chain end to end.
+func buildHandler(app *App, mux http.Handler, allowedRoots []string) http.Handler {
+	handler := mux
+	handler = middleware.PathTraversalProtection(allowedRoots)(handler)
+	handler = app.auth.Middleware(handler)
+	handler = middleware.CSRFProtectionWithExemptions(handler, []string{"/ws/"})
+	handler = middleware.SecurityHeaders(handler)
+	return handler
+}
+
 func main() {
 	// Move's /tmp is on the root filesystem which is nearly always full.
 	// Go's multipart parser writes temp files to os.TempDir() (/tmp by default),
@@ -4527,15 +4541,7 @@ func main() {
 	// screen on /mirror while an E16 is live.
 	mux.Handle("GET /stream-e16", streamProxy)
 
-	// Outermost first: SecurityHeaders, CSRF, sign-in, path checks, routes.
-	// CSRF sits outside the sign-in gate so the login page's GET gets its
-	// csrf_token cookie before the form posts. WebSocket paths bypass CSRF
-	// (upgrades don't carry tokens).
-	var handler http.Handler = mux
-	handler = middleware.PathTraversalProtection(allowedRoots)(handler)
-	handler = app.auth.Middleware(handler)
-	handler = middleware.CSRFProtectionWithExemptions(handler, []string{"/ws/"})
-	handler = middleware.SecurityHeaders(handler)
+	handler := buildHandler(app, mux, allowedRoots)
 
 	// Never bind port 80 — old entrypoints may pass -port 80 but we must not
 	// interfere with stock MoveWebService.
