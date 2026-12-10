@@ -73,6 +73,16 @@ func TestServiceOwnershipReadsEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Process.Kill(); c.Wait() })
+	// Start can return while the kernel is still finishing the exec: the
+	// process is already named `sleep` but /proc/<pid>/environ reads empty
+	// (seen 2-4 times in 300 runs). Wait for the environment to be there.
+	// A real service is checked long after it started, so this window only
+	// matters to a test; an empty environment fails the check, which is the
+	// safe direction.
+	waitUntil(t, "sleep's environment", 2*time.Second, func() bool {
+		env, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", c.Process.Pid))
+		return err == nil && len(env) > 0
+	})
 	uid := uint32(os.Getuid())
 	if !processBelongsToService(c.Process.Pid, "mine", uid) {
 		t.Error("own service not recognised")
