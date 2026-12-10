@@ -1,0 +1,9 @@
+{
+  "id": "service-test",
+  "name": "Service Test",
+  "version": "0.1.0",
+  "description": "Test fixture for module services. Not shipped.",
+  "author": "Schwung",
+  "component_type": "utility",
+  "service": { "exec": "service.sh" }
+}
