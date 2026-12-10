@@ -178,7 +178,7 @@ func (m *ServiceManager) Disable(id string) error {
 		return errNoService
 	}
 	if scanServices(m.basePath)[id] == nil {
-		if _, ok := m.records()[id]; !ok {
+		if recs, _ := m.records(); !hasKey(recs, id) {
 			return fmt.Errorf("%s: %w", id, errNoService)
 		}
 		// The module is gone from disk: switching it off is removing it.
@@ -202,7 +202,7 @@ func (m *ServiceManager) Restart(id string) error {
 	if d == nil {
 		return fmt.Errorf("%s: %w", id, errNoService)
 	}
-	if !m.records()[id].Enabled {
+	if recs, _ := m.records(); !recs[id].Enabled {
 		return fmt.Errorf("%s: the service is not enabled", id)
 	}
 	m.Stop(id)
@@ -220,12 +220,14 @@ func (m *ServiceManager) setRecord(id string, rec serviceRecord) error {
 	return saveServiceRecords(m.basePath, recs)
 }
 
-func (m *ServiceManager) records() serviceRecords {
+// records reads services.json for a read-only view. An unreadable file gives
+// an empty set and the error, which the pages show.
+func (m *ServiceManager) records() (serviceRecords, error) {
 	recs, err := loadServiceRecords(m.basePath)
 	if err != nil {
-		return serviceRecords{}
+		return serviceRecords{}, err
 	}
-	return recs
+	return recs, nil
 }
 
 // List returns every service: declared by an installed module, or recorded
@@ -237,7 +239,7 @@ func (m *ServiceManager) List() []ServiceInfo {
 		return nil
 	}
 	decls := scanServices(m.basePath)
-	recs := m.records()
+	recs, recErr := m.records()
 	ids := map[string]bool{}
 	for id := range decls {
 		ids[id] = true
@@ -247,7 +249,7 @@ func (m *ServiceManager) List() []ServiceInfo {
 	}
 	out := make([]ServiceInfo, 0, len(ids))
 	for id := range ids {
-		out = append(out, m.info(id, decls[id], recs))
+		out = append(out, m.info(id, decls[id], recs, recErr))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -260,14 +262,19 @@ func (m *ServiceManager) Info(id string) (ServiceInfo, bool) {
 		return ServiceInfo{}, false
 	}
 	d := scanServices(m.basePath)[id]
-	recs := m.records()
+	recs, recErr := m.records()
 	if _, ok := recs[id]; d == nil && !ok {
 		return ServiceInfo{}, false
 	}
-	return m.info(id, d, recs), true
+	return m.info(id, d, recs, recErr), true
 }
 
-func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords) ServiceInfo {
+func hasKey(recs serviceRecords, id string) bool {
+	_, ok := recs[id]
+	return ok
+}
+
+func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords, recErr error) ServiceInfo {
 	rec, hasRec := recs[id]
 	info := ServiceInfo{ID: id, Name: id, Enabled: rec.Enabled, UpdateAdded: rec.UpdateAdded}
 	if d != nil && d.Name != "" {
@@ -299,6 +306,9 @@ func (m *ServiceManager) info(id string, d *serviceDecl, recs serviceRecords) Se
 		info.State, info.Since, info.Error = rt.State, rt.Since, rt.Error
 	default:
 		info.State = svcStopped
+	}
+	if recErr != nil && info.Error == "" {
+		info.Error = "services.json is unreadable, so services were neither started nor stopped: " + recErr.Error()
 	}
 	return info
 }

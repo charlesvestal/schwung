@@ -460,3 +460,30 @@ func TestServiceRefusedAtInstallGetsNoRecord(t *testing.T) {
 		t.Fatalf("files written for a refused service: %v", entries)
 	}
 }
+
+// An unreadable services.json at manager start leaves running services
+// alone, starts nothing, and says so.
+func TestServiceCorruptRecordsLeaveRunningServicesAlone(t *testing.T) {
+	app := newServicesApp(t)
+	m := app.services
+	keep := plantServiceModule(t, app.basePath, "utilities", "keepme", `{"exec":"service.sh"}`,
+		"#!/bin/sh\nwhile true; do sleep 0.05; done\n")
+	other := plantServiceModule(t, app.basePath, "utilities", "other", `{"exec":"service.sh"}`, heartbeatScript)
+	old := startDetachedService(t, app.basePath, "keepme", filepath.Join(keep, "service.sh"))
+	if err := os.WriteFile(serviceRecordsPath(app.basePath), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.StartAll()
+	time.Sleep(700 * time.Millisecond)
+	if !processAlive(old.Process.Pid) {
+		t.Fatal("an unreadable services.json stopped a running service")
+	}
+	if _, err := os.Stat(filepath.Join(other, "runs.txt")); err == nil {
+		t.Fatal("a service was started without readable records")
+	}
+	for _, info := range m.List() {
+		if !strings.Contains(info.Error, "services.json") {
+			t.Errorf("%s: error %q does not mention services.json", info.ID, info.Error)
+		}
+	}
+}

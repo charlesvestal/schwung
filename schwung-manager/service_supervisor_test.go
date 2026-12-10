@@ -530,3 +530,8 @@ func TestTrimServiceLogConcurrent(t *testing.T) {
 		}
 	}
 }
+
+// processAlive is true for a live, non-zombie process.
+func processAlive(pid int) bool {
+	return pid > 1 && syscall.Kill(pid, 0) == nil && processCmdline(pid) != ""
+}

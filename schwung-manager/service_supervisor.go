@@ -606,12 +606,15 @@ func (m *ServiceManager) StartAll() {
 	if m == nil {
 		return
 	}
+	go m.trimLogsPeriodically()
 	decls := scanServices(m.basePath)
 	recs, err := loadServiceRecords(m.basePath)
 	if err != nil {
-		// Start nothing rather than guess which services were on.
-		m.logger.Error("services.json unreadable; no service started", "err", err)
-		recs = nil
+		// Without the records nothing can say which services are on. Start
+		// nothing and stop nothing: a running service is left as it is. The
+		// pages show the error.
+		m.logger.Error("services.json unreadable; services neither started nor stopped", "err", err)
+		return
 	}
 	for id, d := range decls {
 		if d.Err != nil {
@@ -638,7 +641,6 @@ func (m *ServiceManager) StartAll() {
 			m.startDecl(d, 0, time.Time{}) // no-op for the adopted ones
 		}
 	}
-	go m.trimLogsPeriodically()
 }
 
 // trimLogsPeriodically checks every service log once a minute.
