@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newLoginTestApp(t *testing.T) (*App, *fakeMove) {
@@ -107,15 +108,17 @@ func TestLoginChallenge(t *testing.T) {
 	}
 }
 
-// Schwung's screen must step aside BEFORE Move draws the code, or the code
-// appears behind it.
-func TestLoginChallengeShowsMoveScreenFirst(t *testing.T) {
+// Move is asked for the code first; only once it has said yes does
+// Schwung's screen step aside. /login/challenge needs no sign-in, so moving
+// the screen first would let anyone on the network take it away for nothing.
+// Move keeps the code on its screen, so it is there once Schwung's is gone.
+func TestLoginChallengeAsksMoveThenMovesScreen(t *testing.T) {
 	app, f := newLoginTestApp(t)
 	calls := 0
 	app.auth.ShowMoveScreen = func() {
 		calls++
-		if n := f.challenges.Load(); n != 0 {
-			t.Errorf("Move already had %d challenge(s) when the screen was handed over", n)
+		if n := f.challenges.Load(); n != 1 {
+			t.Errorf("Move had %d challenge(s) when the screen was handed over, want 1", n)
 		}
 	}
 	rec := httptest.NewRecorder()
@@ -125,6 +128,46 @@ func TestLoginChallengeShowsMoveScreenFirst(t *testing.T) {
 	}
 	if f.challenges.Load() != 1 {
 		t.Errorf("Move asked for %d codes, want 1", f.challenges.Load())
+	}
+}
+
+// The screen is moved aside at most once every 30 seconds, however many
+// challenges arrive.
+func TestLoginChallengeMovesScreenAtMostEvery30s(t *testing.T) {
+	app, f := newLoginTestApp(t)
+	clk := time.Unix(1_000_000, 0)
+	app.auth.now = func() time.Time { return clk }
+	calls := 0
+	app.auth.ShowMoveScreen = func() { calls++ }
+
+	challenge := func() {
+		app.handleLoginChallenge(httptest.NewRecorder(), postForm("/login/challenge", url.Values{}))
+	}
+	challenge()
+	clk = clk.Add(10 * time.Second)
+	challenge()
+	if calls != 1 {
+		t.Errorf("two challenges 10 s apart moved the screen %d times, want 1", calls)
+	}
+	if f.challenges.Load() != 2 {
+		t.Errorf("Move asked for %d codes, want 2 (only the screen is limited)", f.challenges.Load())
+	}
+	clk = clk.Add(21 * time.Second) // 31 s after the first
+	challenge()
+	if calls != 2 {
+		t.Errorf("a challenge 31 s after the first moved the screen %d times in all, want 2", calls)
+	}
+}
+
+// If Move does not show a code, Schwung's screen stays where it is.
+func TestLoginChallengeFailedLeavesScreen(t *testing.T) {
+	app, _ := newLoginTestApp(t)
+	app.auth.Client.BaseURL = "http://127.0.0.1:1" // nothing listens there
+	calls := 0
+	app.auth.ShowMoveScreen = func() { calls++ }
+	app.handleLoginChallenge(httptest.NewRecorder(), postForm("/login/challenge", url.Values{}))
+	if calls != 0 {
+		t.Errorf("ShowMoveScreen called %d times after Move refused, want 0", calls)
 	}
 }
 

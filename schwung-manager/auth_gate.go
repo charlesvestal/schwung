@@ -19,14 +19,41 @@ type AuthGate struct {
 	Cache   *tokenCache
 	OffFile string // escape hatch: while this file exists, nothing is checked
 
-	// ShowMoveScreen, if set, is called just before Move is asked for a code,
-	// so that Schwung's screen steps aside and the code can be read.
+	// ShowMoveScreen, if set, is called once Move has shown a code, so that
+	// Schwung's screen steps aside and the code can be read. See
+	// stepAsideForCode for how often.
 	ShowMoveScreen func()
 
 	now        func() time.Time
 	offMu      sync.Mutex
 	offChecked time.Time
 	offVal     bool
+
+	asideMu   sync.Mutex
+	asideLast time.Time
+}
+
+// moveScreenInterval is the least time between two screen hand-overs.
+// /login/challenge needs no sign-in, so without a limit anyone on the
+// network could keep pulling Schwung's screen away.
+const moveScreenInterval = 30 * time.Second
+
+// stepAsideForCode calls ShowMoveScreen unless it was called in the last
+// moveScreenInterval. It reports whether it called it.
+func (g *AuthGate) stepAsideForCode() bool {
+	if g.ShowMoveScreen == nil {
+		return false
+	}
+	g.asideMu.Lock()
+	now := g.now()
+	if !g.asideLast.IsZero() && now.Sub(g.asideLast) < moveScreenInterval {
+		g.asideMu.Unlock()
+		return false
+	}
+	g.asideLast = now
+	g.asideMu.Unlock()
+	g.ShowMoveScreen()
+	return true
 }
 
 func NewAuthGate(client *MoveAuthClient, offFile string) *AuthGate {

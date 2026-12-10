@@ -98,10 +98,17 @@ page cannot be used to redirect elsewhere.
 
 ### Getting Schwung's screen out of the way
 
-Before asking Move for a code, the manager writes `open_tool_cmd = 2`. The
-shadow UI then parks a running Tool (`hideToolOvertake`), suspends an overtake
-module, or dismisses its own screen, and announces "Showing Move's screen for a
-sign-in code". The shim raises the shadow UI only for value 1.
+Once Move has accepted the request for a code, the manager writes
+`open_tool_cmd = 2`. Move keeps the code on its screen, so it is there once
+Schwung's screen is gone. The shadow UI then parks a running Tool (a
+`suspend_keeps_js` one with `suspendOvertakeMode`, any other with
+`hideToolOvertake`), suspends an overtake module, or dismisses its own screen,
+and announces "Showing Move's screen for a sign-in code". The shim raises the
+shadow UI only for value 1.
+
+`/login/challenge` needs no sign-in, so the screen is moved only after Move
+says yes, and at most once every 30 seconds. Otherwise anyone on the network
+could keep pulling Schwung's screen away.
 
 ### Escape hatch
 
