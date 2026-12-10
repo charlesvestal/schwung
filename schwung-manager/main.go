@@ -1518,6 +1518,7 @@ func (app *App) handleModuleDetail(w http.ResponseWriter, r *http.Request) {
 		"SecretSet":      secretSet,
 		"Flash":          r.URL.Query().Get("flash"),
 	}
+	app.moduleServiceData(id, data)
 	app.render(w, r, "module_detail.html", data)
 }
 
@@ -3345,6 +3346,7 @@ func (app *App) handleSystem(w http.ResponseWriter, r *http.Request) {
 		"DiskPercent":     0,
 		"Flash":           r.URL.Query().Get("flash"),
 		"Active":          "system",
+		"Services":        app.services.List(),
 	}
 	if diskTotal > 0 {
 		data["DiskPercent"] = int((diskTotal - diskFree) * 100 / diskTotal)
@@ -4472,6 +4474,9 @@ func main() {
 	mux.HandleFunc("POST /modules/{id}/settings/clear", app.handleConfigModuleClearSecret)
 
 	// Boot — the picker's rows, from the web UI. See docs/BOOT_TARGETS.md.
+	// Module services: the API and the module page's buttons.
+	app.registerServiceRoutes(mux)
+
 	mux.HandleFunc("GET /boot", app.handleBoot)
 	mux.HandleFunc("POST /boot/default", app.handleBootSetDefault)
 
