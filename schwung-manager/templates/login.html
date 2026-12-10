@@ -103,6 +103,20 @@
     {{if eq .Mode "reload"}}
     <p>Checking whether you're signed in. <a href="{{.ReloadURL}}">Continue</a></p>
 
+    {{else if eq .Mode "start"}}
+    <p>Showing a confirmation code on Move&hellip;</p>
+    <form method="post" action="/login/challenge" id="challenge-form">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <button type="submit" class="btn btn-primary login-submit">Show code on Move</button>
+    </form>
+    <script>
+        // Ask for the code at once, as Move Manager's page does. The GET that
+        // loaded this page asked Move for nothing; this post comes from the
+        // page itself, so it carries the CSRF token and this page's origin.
+        document.getElementById("challenge-form").submit();
+    </script>
+
     {{else if eq .Mode "unavailable"}}
     <p>Move Manager isn't answering, so a code can't be shown. This happens
        while Move is starting, and after some Move updates.</p>

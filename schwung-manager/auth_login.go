@@ -42,7 +42,7 @@ func safeNext(s string) string {
 
 func (app *App) renderLogin(w http.ResponseWriter, r *http.Request, mode, next, message string) {
 	app.render(w, r, "login.html", map[string]any{
-		"Mode":    mode, // reload | code | unavailable
+		"Mode":    mode, // reload | start | code | unavailable
 		"Next":    next,
 		"Message": message,
 		"OffFile": app.auth.OffFile,
@@ -57,8 +57,11 @@ func (app *App) renderLogin(w http.ResponseWriter, r *http.Request, mode, next, 
 // request is same-site and carries the cookie. r=1 marks the reload so it
 // cannot loop.
 //
-// After that, like Move Manager's own page, opening the page asks Move for a
-// code: there is no separate "show code" step.
+// A GET never asks Move for a code: any web page can send one (an <img>),
+// and a code also moves Schwung's screen aside. The page posts to
+// /login/challenge from its own script as soon as it loads, so, like Move
+// Manager's page, the code still appears without a click. Without scripts it
+// shows a "Show code on Move" button.
 func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.URL.Query().Get("next"))
 	g := app.auth
@@ -84,15 +87,31 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// GET routes also answer HEAD, and a HEAD must not put a code on Move.
-	if r.Method == http.MethodHead {
-		return
-	}
-	app.showCode(w, r, next)
+	app.renderLogin(w, r, "start", next, "")
 }
 
-// handleLoginChallenge is POST /login/challenge: "Show a new code".
+// sameOriginPost reports whether a request comes from a page of this
+// manager: Sec-Fetch-Site, when the browser sends it, says same-origin, and
+// Origin, when sent, is exactly this scheme, host and port. Another port on
+// the same host (Move Manager on 80, a module's own server) is a different
+// origin.
+func sameOriginPost(r *http.Request) bool {
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "" && s != "same-origin" {
+		return false
+	}
+	if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+		return false
+	}
+	return true
+}
+
+// handleLoginChallenge is POST /login/challenge: the login page's own request
+// for a code, and "Show a new code". The route is POST only and CSRF applies.
 func (app *App) handleLoginChallenge(w http.ResponseWriter, r *http.Request) {
+	if !sameOriginPost(r) {
+		http.Error(w, "Forbidden: not from this page", http.StatusForbidden)
+		return
+	}
 	app.showCode(w, r, safeNext(r.FormValue("next")))
 }
 

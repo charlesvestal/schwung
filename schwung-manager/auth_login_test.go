@@ -74,18 +74,75 @@ func TestLoginReloadsOnceForLinksFromOtherSites(t *testing.T) {
 		t.Errorf("the reload step asked Move for %d codes, want 0", n)
 	}
 
-	// The reloaded page asks Move for a code by itself, as Move Manager does.
+	// The reloaded page does not ask Move for a code itself: a GET can be
+	// sent by any web page (an <img>). It posts to /login/challenge from its
+	// own script, and has a button for when scripts are off.
 	rec = httptest.NewRecorder()
 	app.handleLogin(rec, httptest.NewRequest("GET", "/login?next=%2Ffiles&r=1", nil))
 	body = rec.Body.String()
 	if strings.Contains(body, `http-equiv="refresh"`) {
 		t.Error("reloaded a second time")
 	}
-	if n := f.challenges.Load(); n != 1 {
-		t.Errorf("Move asked for %d codes, want 1", n)
+	if n := f.challenges.Load(); n != 0 {
+		t.Errorf("GET /login asked Move for %d codes, want 0", n)
 	}
-	if !strings.Contains(body, `name="code"`) {
-		t.Errorf("no code field in:\n%s", body)
+	for _, want := range []string{`action="/login/challenge"`, "Show code on Move", `id="challenge-form"`, ".submit()"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("start page lacks %q:\n%s", want, body)
+		}
+	}
+}
+
+// /login/challenge only answers a same-origin POST: a cross-site form post or
+// a post from another origin (another port on the same host) asks Move for
+// nothing.
+func TestLoginChallengeSameOriginOnly(t *testing.T) {
+	app, f := newLoginTestApp(t)
+	for name, hdr := range map[string][2]string{
+		"cross-site":   {"Sec-Fetch-Site", "cross-site"},
+		"same-site":    {"Sec-Fetch-Site", "same-site"},
+		"other origin": {"Origin", "http://evil.example"},
+		"other port":   {"Origin", "http://move.local"},
+		"null origin":  {"Origin", "null"},
+	} {
+		req := postForm("http://move.local:7700/login/challenge", url.Values{})
+		req.Header.Set(hdr[0], hdr[1])
+		rec := httptest.NewRecorder()
+		app.handleLoginChallenge(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, rec.Code)
+		}
+	}
+	if n := f.challenges.Load(); n != 0 {
+		t.Fatalf("refused posts asked Move for %d codes", n)
+	}
+	req := postForm("http://move.local:7700/login/challenge", url.Values{})
+	req.Header.Set("Origin", "http://move.local:7700")
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	app.handleLoginChallenge(httptest.NewRecorder(), req)
+	if n := f.challenges.Load(); n != 1 {
+		t.Errorf("same-origin post asked Move for %d codes, want 1", n)
+	}
+}
+
+// Through the whole chain: a cross-site GET or HEAD of the login page (an
+// <img> on any web page) neither asks Move for a code nor moves Schwung's
+// screen.
+func TestWiringCrossSiteLoginGetAsksForNothing(t *testing.T) {
+	app, f := newLoginTestApp(t)
+	aside := 0
+	app.auth.ShowMoveScreen = func() { aside++ }
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /login", app.handleLogin)
+	h := buildHandler(app, mux, nil)
+	for _, m := range []string{"GET", "HEAD"} {
+		req := httptest.NewRequest(m, "http://192.168.1.20:7700/login?r=1", nil)
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		req.Header.Set("Sec-Fetch-Dest", "image")
+		wired(h, req, lan)
+	}
+	if f.challenges.Load() != 0 || aside != 0 {
+		t.Errorf("cross-site GET/HEAD: %d challenges, %d screen hand-overs; want 0, 0", f.challenges.Load(), aside)
 	}
 }
 
