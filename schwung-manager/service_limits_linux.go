@@ -34,7 +34,8 @@ const (
 )
 
 // applyOwnServiceLimits is run by the service launcher on itself, just before
-// it execs the service: normal scheduling, nice 10, cores 0-2, idle I/O, and
+// it execs the service: normal scheduling, nice 10, cores 0-2, idle I/O, the
+// highest OOM score, and
 // rlimits that keep it there. RLIMIT_NICE at most 10 means it can never go
 // below nice 10, and RLIMIT_RTPRIO 0 means it can never make itself realtime (the
 // service runs as ableton, without CAP_SYS_NICE, so both bind). CPU affinity
@@ -42,6 +43,11 @@ const (
 // of cgroups stops it.
 func applyOwnServiceLimits() error {
 	errs := []error{applyServiceLimits(syscall.Gettid())}
+	// If memory runs out, the kernel kills a service before anything else,
+	// Move included. Raising one's own score needs no privilege.
+	if err := os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0); err != nil {
+		errs = append(errs, fmt.Errorf("oom_score_adj: %w", err))
+	}
 	if err := lowerRlimit(rlimitNice, 20-serviceNice); err != nil {
 		errs = append(errs, fmt.Errorf("RLIMIT_NICE: %w", err))
 	}

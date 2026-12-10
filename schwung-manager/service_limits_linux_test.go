@@ -66,6 +66,10 @@ while true; do sleep 0.05; done
 				t.Errorf("Cpus_allowed_list = %q, want within 0-2", allowed)
 			}
 
+			// The kernel's OOM killer takes a service before anything else.
+			if adj, _ := os.ReadFile(fmt.Sprintf("/proc/%d/oom_score_adj", pid)); strings.TrimSpace(string(adj)) != "1000" {
+				t.Errorf("oom_score_adj = %q, want 1000", strings.TrimSpace(string(adj)))
+			}
 			prio, _, e := syscall.RawSyscall(syscall.SYS_IOPRIO_GET, ioprioWhoProcess, uintptr(pid), 0)
 			if e != 0 {
 				t.Fatalf("ioprio_get: %v", e)

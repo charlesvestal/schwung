@@ -102,7 +102,8 @@ supervises it:
   `SCHWUNG_MODULE_ID` in its environment. There is no `HOME`.
 - **The manager sets the limits, not the module**: normal scheduling (never
   realtime), nice 10, CPU cores 0-2 (core 3 runs the audio callback), idle I/O
-  priority. Children your service starts inherit them. The service also gets
+  priority, and the highest OOM score (1000), so if memory runs out the
+  kernel kills your service first. Children your service starts inherit them. The service also gets
   `RLIMIT_NICE` and `RLIMIT_RTPRIO` limits, so it cannot raise its priority
   or become realtime. The CPU affinity is advisory: nothing stops a service
   moving itself to core 3, and it must not. A service is not part of the
