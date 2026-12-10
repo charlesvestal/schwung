@@ -22,6 +22,7 @@ type serviceDecl struct {
 	Name      string
 	ModuleDir string
 	ExecAbs   string
+	Exec      string // as declared, relative to ModuleDir
 	Err       error
 }
 
@@ -67,12 +68,14 @@ func parseServiceDecl(manifestPath, moduleDir string) *serviceDecl {
 		d.Err = fmt.Errorf("service: %v (only \"exec\" is allowed)", err)
 		return d
 	}
-	execAbs, err := resolvePayloadExec("service exec", moduleDir, block.Exec)
+	// Check only: this runs on every listing. The exec bit is fixed when the
+	// service starts (spawn).
+	execAbs, err := checkPayloadExec("service exec", moduleDir, block.Exec)
 	if err != nil {
 		d.Err = err
 		return d
 	}
-	d.ExecAbs = execAbs
+	d.ExecAbs, d.Exec = execAbs, block.Exec
 	return d
 }
 

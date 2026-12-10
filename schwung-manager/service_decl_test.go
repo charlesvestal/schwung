@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // plantServiceModule writes modules/<subdir>/<id>/module.json with the given
@@ -106,5 +107,32 @@ func TestScanServicesFindsEveryCategory(t *testing.T) {
 	}
 	if d := got["Bad_ID"]; d == nil || d.Err == nil {
 		t.Errorf("an id unusable as a file name must be listed as refused, got %+v", d)
+	}
+}
+
+// Reading the service list never changes files; the exec bit is added only
+// when the service starts.
+func TestServiceListDoesNotChmod(t *testing.T) {
+	m, base := newTestServiceManager(t, newSvcFakeClock())
+	dir := plantServiceModule(t, base, "utilities", "noexec", `{"exec":"service.sh"}`, "")
+	script := filepath.Join(dir, "service.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scanServices(base)
+	m.List()
+	m.Info("noexec")
+	if info, _ := os.Stat(script); info.Mode().Perm() != 0o644 {
+		t.Fatalf("listing changed the mode to %v", info.Mode().Perm())
+	}
+	if d := scanServices(base)["noexec"]; d == nil || d.Err != nil {
+		t.Fatalf("a non-executable exec must still list as a valid service: %+v", d)
+	}
+	if err := m.Start("noexec"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "exited", 5*time.Second, func() bool { return m.stateOf("noexec") == "exited" })
+	if info, _ := os.Stat(script); info.Mode().Perm()&0o111 == 0 {
+		t.Error("start did not make the exec executable")
 	}
 }

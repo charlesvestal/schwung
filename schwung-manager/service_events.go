@@ -89,6 +89,11 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 		m.forget(id)
 		return
 	}
+	if d.Err != nil {
+		// Refused: no record is created or changed, and it never starts.
+		m.logger.Warn("service refused", "id", id, "err", d.Err)
+		return
+	}
 	switch {
 	case hasRec:
 		// Setting kept. Starting afresh also clears "failed".
@@ -107,9 +112,6 @@ func (m *ServiceManager) AfterInstall(id string, pre serviceInstallPre, ok bool)
 	default:
 		// On disk with a service and no record: found, not enabled. An update
 		// through the manager does not change that.
-	}
-	if d.Err != nil {
-		m.logger.Warn("service refused", "id", id, "err", d.Err)
 	}
 }
 

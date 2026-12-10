@@ -442,3 +442,21 @@ func TestServiceDisableForgetsMissingModule(t *testing.T) {
 		t.Fatalf("list = %+v", app.services.List())
 	}
 }
+
+// A service refused at install (here for an id that is no use as a file name)
+// gets no record and no log or pid file.
+func TestServiceRefusedAtInstallGetsNoRecord(t *testing.T) {
+	app := newServicesApp(t)
+	pre := app.services.BeforeInstall("Bad.ID", false)
+	plantServiceModule(t, app.basePath, "utilities", "Bad.ID", `{"exec":"service.sh"}`, heartbeatScript)
+	app.services.AfterInstall("Bad.ID", pre, true)
+	if _, ok := recordOf(t, app, "Bad.ID"); ok {
+		t.Fatal("a refused service got a record")
+	}
+	if err := app.services.Enable("Bad.ID"); err == nil {
+		t.Fatal("a refused service was enabled")
+	}
+	if entries, _ := os.ReadDir(filepath.Join(app.basePath, "services")); len(entries) != 0 {
+		t.Fatalf("files written for a refused service: %v", entries)
+	}
+}

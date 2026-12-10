@@ -111,6 +111,16 @@ func resolveBootExec(payloadDir, exec string) (string, error) {
 // resolvePayloadExec is resolveBootExec with the field name used in its errors,
 // so a module service gets the same check with messages that name "service".
 func resolvePayloadExec(field, payloadDir, exec string) (string, error) {
+	return resolvePayloadExecMode(field, payloadDir, exec, true)
+}
+
+// checkPayloadExec is resolvePayloadExec without the chmod: it changes
+// nothing on disk, for paths that only read (listing services, page views).
+func checkPayloadExec(field, payloadDir, exec string) (string, error) {
+	return resolvePayloadExecMode(field, payloadDir, exec, false)
+}
+
+func resolvePayloadExecMode(field, payloadDir, exec string, fixMode bool) (string, error) {
 	if exec == "" {
 		return "", fmt.Errorf("%s: must not be empty", field)
 	}
@@ -144,7 +154,7 @@ func resolvePayloadExec(field, payloadDir, exec string) (string, error) {
 	if info.IsDir() {
 		return "", fmt.Errorf("%s %q: is a directory", field, exec)
 	}
-	if info.Mode().Perm()&0o111 == 0 {
+	if fixMode && info.Mode().Perm()&0o111 == 0 {
 		if err := chmodExecNoFollow(realExec); err != nil {
 			return "", fmt.Errorf("%s %q: not executable and chmod failed: %w", field, exec, err)
 		}

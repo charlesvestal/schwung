@@ -69,6 +69,10 @@ func (app *App) handleAPIServices(w http.ResponseWriter, r *http.Request) {
 
 func (app *App) handleAPIServiceAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
+	if !serviceIDRe.MatchString(id) {
+		writeServiceJSON(w, http.StatusNotFound, map[string]string{"error": "not a module id"})
+		return
+	}
 	found, err := app.serviceAction(id, action)
 	switch {
 	case !found:
@@ -95,6 +99,10 @@ func writeServiceJSON(w http.ResponseWriter, status int, v any) {
 // handleModuleServiceAction is the module page's Enable, Disable and Restart.
 func (app *App) handleModuleServiceAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
+	if !serviceIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
 	found, err := app.serviceAction(id, action)
 	dest := "/modules/" + url.PathEscape(id) + "?flash="
 	switch {
@@ -126,5 +134,7 @@ func (app *App) moduleServiceData(id string, data map[string]any) {
 		return
 	}
 	data["Service"] = info
-	data["ServiceLog"] = tailLines(app.services.logPath(id), serviceLogLines)
+	if p := app.services.logPath(id); p != "" {
+		data["ServiceLog"] = tailLines(p, serviceLogLines)
+	}
 }

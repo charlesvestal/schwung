@@ -241,3 +241,21 @@ func TestSystemPageListsServices(t *testing.T) {
 		}
 	}
 }
+
+// An id that is not a module id is refused by the API before it reaches a
+// path.
+func TestServiceAPIRefusesBadIDs(t *testing.T) {
+	app, h := newServiceAPIApp(t)
+	for _, id := range []string{"Bad.ID", "a%2F..%2Fb", "-x"} {
+		rec := wired(h, httptest.NewRequest("POST", "/api/services/"+id+"/enable", nil), fromDevice)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("POST enable %q = %d, want 404", id, rec.Code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(app.basePath, "services")); err == nil {
+		t.Error("a refused id created the services folder")
+	}
+	if got := app.services.logPath("../x"); got != "" {
+		t.Errorf("logPath for a bad id = %q, want empty", got)
+	}
+}

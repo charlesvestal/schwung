@@ -131,10 +131,19 @@ func NewServiceManager(basePath string, logger *slog.Logger) *ServiceManager {
 }
 
 func (m *ServiceManager) servicesDir() string { return filepath.Join(m.basePath, "services") }
+
+// logPath and pidPath return "" for an id that is not a valid module id, so
+// no caller can build a path from one.
 func (m *ServiceManager) logPath(id string) string {
+	if !serviceIDRe.MatchString(id) {
+		return ""
+	}
 	return filepath.Join(m.servicesDir(), id+".log")
 }
 func (m *ServiceManager) pidPath(id string) string {
+	if !serviceIDRe.MatchString(id) {
+		return ""
+	}
 	return filepath.Join(m.servicesDir(), id+".pid")
 }
 
@@ -396,6 +405,18 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The only place the exec bit is added, and it must resolve to the same
+	// file the declaration named.
+	execAbs, err := resolvePayloadExec("service exec", d.ModuleDir, d.Exec)
+	if err != nil {
+		return nil, err
+	}
+	if execAbs != d.ExecAbs {
+		return nil, fmt.Errorf("service exec %q changed since it was read", d.Exec)
+	}
+	if m.logPath(d.ID) == "" {
+		return nil, fmt.Errorf("service id %q is not a valid module id", d.ID)
+	}
 	if err := os.MkdirAll(m.servicesDir(), 0o755); err != nil {
 		return nil, err
 	}
@@ -437,6 +458,9 @@ func (m *ServiceManager) spawn(d *serviceDecl) (*exec.Cmd, error) {
 }
 
 func (m *ServiceManager) appendLog(id, msg string) {
+	if m.logPath(id) == "" {
+		return
+	}
 	f, err := os.OpenFile(m.logPath(id), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o644)
 	if err != nil {
 		return
