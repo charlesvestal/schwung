@@ -364,7 +364,7 @@
       "id": "ottx",
       "name": "OTTx",
       "description": "3-band multiband upward+downward compressor (vitOTTx port)",
-      "author": "Matt Tytel (Vital DSP) · Yegor Suslin (vitOTT) · port: legsmechanical",
+      "author": "Matt Tytel (Vital DSP) \u00b7 Yegor Suslin (vitOTT) \u00b7 port: legsmechanical",
       "component_type": "audio_fx",
       "subcategory": "dynamics",
       "github_repo": "legsmechanical/schwung-ottx",
@@ -376,7 +376,7 @@
       "id": "midiverb",
       "name": "Midiverb",
       "description": "Alesis Midiverb / Midifex / Midiverb II emulator (lo-fi 23.4 kHz reverb)",
-      "author": "thement (DSP) · Charles Vestal (port)",
+      "author": "thement (DSP) \u00b7 Charles Vestal (port)",
       "component_type": "audio_fx",
       "subcategory": "reverb",
       "tags": [
@@ -437,7 +437,7 @@
     {
       "id": "tapedelay",
       "name": "TapeDelay",
-      "description": "Tape delay with flutter and tone shaping. Light on CPU — fits on every slot.",
+      "description": "Tape delay with flutter and tone shaping. Light on CPU \u2014 fits on every slot.",
       "author": "cyrusasfa (port: charlesvestal)",
       "component_type": "audio_fx",
       "subcategory": "delay-echo",
@@ -453,7 +453,7 @@
       "id": "tape-echo2",
       "name": "Tape Echo 2",
       "description": "Component-modeled vintage three-head tape echo with spring reverb: 12 head/reverb modes, in-loop tape saturation, wow & flutter, tape age, and tempo sync with the reference machine's leading-head note tables. CPU-heavy: about two instances fit.",
-      "author": "Tape Echo 2 by Dusk Audio (GPL-3.0) · port: athousanddetails",
+      "author": "Tape Echo 2 by Dusk Audio (GPL-3.0) \u00b7 port: athousanddetails",
       "component_type": "audio_fx",
       "subcategory": "delay-echo",
       "tags": [
@@ -1090,7 +1090,7 @@
     {
       "id": "dragonfly-hall",
       "name": "Dragonfly Hall",
-      "description": "Dragonfly Hall Reverb — lush hall reverb with 25 presets and full parameter control",
+      "description": "Dragonfly Hall Reverb \u2014 lush hall reverb with 25 presets and full parameter control",
       "author": "bradcoomber",
       "component_type": "audio_fx",
       "subcategory": "reverb",
@@ -1171,7 +1171,7 @@
     {
       "id": "essaim",
       "name": "Essaim",
-      "description": "32-voice rhythmic oscillator swarm: polyphonic self-triggering voices with envelope→FM, SVF filtering, LFO modulation routing, scale quantization, delay & saturation",
+      "description": "32-voice rhythmic oscillator swarm: polyphonic self-triggering voices with envelope\u2192FM, SVF filtering, LFO modulation routing, scale quantization, delay & saturation",
       "author": "filliformes",
       "component_type": "sound_generator",
       "subcategory": "macro-hybrid",
@@ -1474,7 +1474,7 @@
     {
       "id": "forge",
       "name": "Forge",
-      "description": "8-voice FM/subtractive hybrid drum synthesiser for Ableton Move — Kit A↔B morph across 16 pads, 5 voice algorithms, a self-oscillating ladder filter, dedicated noise oscillator, enveloped FM, per-voice resonator, Ctrl-All performance macros, three concurrent FX buses, 137 factory kits & per-voice CC control (Movy)",
+      "description": "8-voice FM/subtractive hybrid drum synthesiser for Ableton Move \u2014 Kit A\u2194B morph across 16 pads, 5 voice algorithms, a self-oscillating ladder filter, dedicated noise oscillator, enveloped FM, per-voice resonator, Ctrl-All performance macros, three concurrent FX buses, 137 factory kits & per-voice CC control (Movy)",
       "author": "filliformes",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
@@ -1544,7 +1544,7 @@
     {
       "id": "chordism",
       "name": "Chordism",
-      "description": "Chord-based polyphonic synth — one pad in, 4 voices out, with 16 chord types, 25 scales, FM matrix, morphing level/pan, modulation routing, and 30 presets",
+      "description": "Chord-based polyphonic synth \u2014 one pad in, 4 voices out, with 16 chord types, 25 scales, FM matrix, morphing level/pan, modulation routing, and 30 presets",
       "author": "charlesvestal",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
@@ -1670,7 +1670,7 @@
     {
       "id": "palette",
       "name": "PALETTE",
-      "description": "4-slot serial multi-effect — 24 reorderable effects, per-slot drift, feedback + tempo sync (Chroma Console reimagined)",
+      "description": "4-slot serial multi-effect \u2014 24 reorderable effects, per-slot drift, feedback + tempo sync (Chroma Console reimagined)",
       "author": "filliformes",
       "component_type": "audio_fx",
       "subcategory": "multi-fx",
@@ -1792,7 +1792,7 @@
       "id": "noisemaker",
       "name": "Noisemaker",
       "description": "Virtual-analog synth ported from TAL NoiseMaker (Patrick Kunz). 6-voice, dual osc + sub, 12 multimode filters, 2 LFOs, spline mod-envelope, chorus + reverb + delay. 256 factory presets.",
-      "author": "Patrick Kunz / TAL (engine) · port: legsmechanical",
+      "author": "Patrick Kunz / TAL (engine) \u00b7 port: legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
       "github_repo": "legsmechanical/schwung-noisemaker",
@@ -1803,7 +1803,7 @@
     {
       "id": "work",
       "name": "Work",
-      "description": "Twenty-six Tonverk-inspired machines in two insert slots — twenty-one effects and five sample sources — with three FX LFOs, a modulation envelope and MIDI CC/NRPN",
+      "description": "Twenty-six Tonverk-inspired machines in two insert slots \u2014 twenty-one effects and five sample sources \u2014 with three FX LFOs, a modulation envelope and MIDI CC/NRPN",
       "author": "timncox",
       "component_type": "audio_fx",
       "subcategory": "multi-fx",
@@ -1815,7 +1815,7 @@
     {
       "id": "work-in",
       "name": "Work In",
-      "description": "The same twenty-six machines on the live input — mic, line or USB-C — with feedback protection",
+      "description": "The same twenty-six machines on the live input \u2014 mic, line or USB-C \u2014 with feedback protection",
       "author": "timncox",
       "component_type": "sound_generator",
       "subcategory": "streaming-live-input",
@@ -1854,7 +1854,7 @@
     {
       "id": "beatbank",
       "name": "Beat Bank",
-      "description": "Library of standard drum patterns from editable .beat files — pick a pattern, it prints one bar into Move.",
+      "description": "Library of standard drum patterns from editable .beat files \u2014 pick a pattern, it prints one bar into Move.",
       "author": "Mission Minnow (Fork by Matt Estela)",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
@@ -1869,7 +1869,7 @@
     {
       "id": "groovebank",
       "name": "Groove Bank",
-      "description": "Retrigger the chord you hold on a library of standard rhythm templates — genre-first grooves, played by your hands.",
+      "description": "Retrigger the chord you hold on a library of standard rhythm templates \u2014 genre-first grooves, played by your hands.",
       "author": "Mission Minnow",
       "component_type": "midi_fx",
       "subcategory": "chord-harmony",
@@ -1882,7 +1882,7 @@
       "id": "rrverb10",
       "name": "RRVerb-10",
       "description": "Chip-level emulation of an 80s Micro Rack digital reverb: rooms, halls, plates, multi-tap delay, reverse and gate",
-      "author": "Sergey V. Mikayev (MUNT gate-array emulation) · giulioz (ROM research) · port: legsmechanical",
+      "author": "Sergey V. Mikayev (MUNT gate-array emulation) \u00b7 giulioz (ROM research) \u00b7 port: legsmechanical",
       "component_type": "audio_fx",
       "subcategory": "reverb",
       "tags": [
@@ -1914,7 +1914,7 @@
     {
       "id": "6w6",
       "name": "6W6",
-      "description": "TR-606 style drum machine. Every voice synthesized, no samples: kick, snare, low and hi tom, closed and open hat, cymbal, plus a clap. Fitted against recordings of a hardware 606 — the cymbal and the hi-hat metal bank are measured partial tables, and the default pot positions are the machine. Switchable hat choke (off / closed cuts open / mutual), per-voice and master drive/distortion, pad editor, remote web panel that follows the pad you hit, Movy template.",
+      "description": "TR-606 style drum machine. Every voice synthesized, no samples: kick, snare, low and hi tom, closed and open hat, cymbal, plus a clap. Fitted against recordings of a hardware 606 \u2014 the cymbal and the hi-hat metal bank are measured partial tables, and the default pot positions are the machine. Switchable hat choke (off / closed cuts open / mutual), per-voice and master drive/distortion, pad editor, remote web panel that follows the pad you hit, Movy template.",
       "author": "athousanddetails; voices after 606-Inspired-Synth-Drums (Matthew Fecher / AudioKit Pro)",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
@@ -1974,7 +1974,7 @@
       "id": "4k-eq",
       "name": "4K EQ",
       "description": "British console EQ for the master bus: four calibrated bands, stepped high- and low-pass filters, and the Brown and Black circuit revisions with their own control laws and band interactions. About 6.6% of one core at the 2x default.",
-      "author": "4K EQ 2 by Dusk Audio (GPL-3.0) · port: athousanddetails",
+      "author": "4K EQ 2 by Dusk Audio (GPL-3.0) \u00b7 port: athousanddetails",
       "component_type": "audio_fx",
       "subcategory": "filter-eq",
       "tags": [
@@ -2000,7 +2000,7 @@
     {
       "id": "8w8",
       "name": "8W8",
-      "description": "TR-808 style drum machine. Sixteen voices, all synthesized, no samples — fifteen are circuit models built from the service notes and the published analyses, and the rim shot is a transcription of sc808, kept because two circuit builds lost to it by ear. Decay is loop gain on the kick and the toms rather than an envelope, one free-running metal bank feeds the hats, cymbal and cowbell as the hardware wires it, and velocity reaches most voices as a trigger voltage rather than a gain. Seven distortion characters per voice and on the master, bit-exactly bypassed at zero; reverb and delay sends on every voice but the kick; one-knob bus compressor; pad editor, remote web panel, Movy template.",
+      "description": "TR-808 style drum machine. Sixteen voices, all synthesized, no samples \u2014 fifteen are circuit models built from the service notes and the published analyses, and the rim shot is a transcription of sc808, kept because two circuit builds lost to it by ear. Decay is loop gain on the kick and the toms rather than an envelope, one free-running metal bank feeds the hats, cymbal and cowbell as the hardware wires it, and velocity reaches most voices as a trigger voltage rather than a gain. Seven distortion characters per voice and on the master, bit-exactly bypassed at zero; reverb and delay sends on every voice but the kick; one-knob bus compressor; pad editor, remote web panel, Movy template.",
       "author": "athousanddetails; circuit models from the TR-808 service notes and Werner/Abel/Smith; rim shot transcribed from sc808 (Yoshinosuke Horiuchi / Sam Aaron, Sonic Pi)",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
@@ -2015,7 +2015,7 @@
     {
       "id": "forgetful",
       "name": "Forgetful",
-      "description": "One live input sent by hand into four tape memories, each one already forgetting itself — drifting out of tune, breaking up, until it's gone",
+      "description": "One live input sent by hand into four tape memories, each one already forgetting itself \u2014 drifting out of tune, breaking up, until it's gone",
       "author": "kliegsablaze",
       "component_type": "audio_fx",
       "subcategory": "looper-sampler-fx",
@@ -2030,7 +2030,7 @@
     {
       "id": "wayward",
       "name": "Wayward",
-      "description": "Six loops recorded from the input, each keeping its own tempo, sliding out of alignment and back over minutes — tape phasing on eight knobs",
+      "description": "Six loops recorded from the input, each keeping its own tempo, sliding out of alignment and back over minutes \u2014 tape phasing on eight knobs",
       "author": "kliegsablaze",
       "component_type": "audio_fx",
       "subcategory": "looper-sampler-fx",
@@ -2248,7 +2248,10 @@
       "author": "sd88me",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
-      "tags": ["bass", "generative"],
+      "tags": [
+        "bass",
+        "generative"
+      ],
       "github_repo": "sd88me/schwung-acid",
       "default_branch": "master",
       "asset_name": "acid-module.tar.gz",
@@ -2275,7 +2278,7 @@
       "id": "simian",
       "name": "SIMIAN",
       "description": "Ten-voice drum synthesiser with no samples in it - every drum is an oscillator that morphs from triangle to struck cymbal, a resonant-filtered noise source and a click, swept by one envelope that drags pitch and filter down as it falls. 35 factory kits, per-drum bus routing and sends. A port of Punk Labs' OneTrick SIMIAN 2",
-      "author": "Punk Labs LLC (OneTrick SIMIAN 2) · port: legsmechanical",
+      "author": "Punk Labs LLC (OneTrick SIMIAN 2) \u00b7 port: legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
       "github_repo": "legsmechanical/schwung-simian",
@@ -2286,7 +2289,7 @@
     {
       "id": "trance-gate",
       "name": "Trance Gate",
-      "description": "Rhythmic step gate locked to song position — pattern drawn on the pads, per-step ADSR, ties, 8 slots",
+      "description": "Rhythmic step gate locked to song position \u2014 pattern drawn on the pads, per-step ADSR, ties, 8 slots",
       "author": "neon-ingvy",
       "component_type": "audio_fx",
       "subcategory": "modulation",
@@ -2299,7 +2302,7 @@
       "id": "chonk",
       "name": "CHONK",
       "description": "Physically modeled electric bass monosynth: one waveguide string with a movable pickup, finger/pick/slap styles, palm mute, legato, glide and slide keyswitches, alternate picking, and a Ring release control. 5-band EQ and saturation, 9 factory presets.",
-      "author": "Punk Labs LLC (OneTrick CHONK) · port: legsmechanical",
+      "author": "Punk Labs LLC (OneTrick CHONK) \u00b7 port: legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
       "tags": [
@@ -2364,7 +2367,9 @@
       "author": "Samir Caus",
       "component_type": "overtake",
       "subcategory": "utility",
-      "tags": ["chord"],
+      "tags": [
+        "chord"
+      ],
       "github_repo": "samircaus/move-anything-snake",
       "default_branch": "main",
       "asset_name": "snake-module.tar.gz",
@@ -2512,7 +2517,10 @@
       "author": "fleshinachair",
       "component_type": "audio_fx",
       "subcategory": "utility",
-      "tags": ["needs-line-in", "vocal"],
+      "tags": [
+        "needs-line-in",
+        "vocal"
+      ],
       "github_repo": "fleshinachair/TinyVoice",
       "default_branch": "main",
       "asset_name": "TinyVoice.tar.gz",
@@ -2525,7 +2533,11 @@
       "author": "Emilie Gillet (port: filliformes)",
       "component_type": "audio_fx",
       "subcategory": "granular-spectral",
-      "tags": ["granular", "lo-fi", "tape"],
+      "tags": [
+        "granular",
+        "lo-fi",
+        "tape"
+      ],
       "github_repo": "filliformes/gresil-move",
       "default_branch": "main",
       "asset_name": "gresil-module.tar.gz",
@@ -2538,7 +2550,10 @@
       "author": "sd88me",
       "component_type": "sound_generator",
       "subcategory": "mono-bass",
-      "tags": ["polyphonic", "vintage-emulation"],
+      "tags": [
+        "polyphonic",
+        "vintage-emulation"
+      ],
       "github_repo": "sd88me/schwung-model72",
       "default_branch": "main",
       "asset_name": "model-72-module.tar.gz",
@@ -2587,7 +2602,10 @@
       "author": "legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "macro-hybrid",
-      "tags": ["polyphonic", "tape"],
+      "tags": [
+        "polyphonic",
+        "tape"
+      ],
       "github_repo": "legsmechanical/schwung-tenebrae",
       "default_branch": "main",
       "asset_name": "tenebrae-module.tar.gz",
@@ -2600,7 +2618,11 @@
       "author": "Filliformes",
       "component_type": "sound_generator",
       "subcategory": "granular",
-      "tags": ["has-remote-ui", "polyphonic", "sample-based"],
+      "tags": [
+        "has-remote-ui",
+        "polyphonic",
+        "sample-based"
+      ],
       "github_repo": "filliformes/concat-move",
       "default_branch": "main",
       "asset_name": "concat-module.tar.gz",
@@ -2613,7 +2635,12 @@
       "author": "bondobd",
       "component_type": "overtake",
       "subcategory": "sequencer",
-      "tags": ["bass", "chord", "generative", "polyphonic"],
+      "tags": [
+        "bass",
+        "chord",
+        "generative",
+        "polyphonic"
+      ],
       "github_repo": "bondobd/schwung-bloom",
       "default_branch": "main",
       "asset_name": "bloom-module.tar.gz",
@@ -2626,7 +2653,11 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "wavetable",
-      "tags": ["has-remote-ui", "lo-fi", "polyphonic"],
+      "tags": [
+        "has-remote-ui",
+        "lo-fi",
+        "polyphonic"
+      ],
       "github_repo": "klaine/amino",
       "default_branch": "main",
       "asset_name": "amino-module.tar.gz",
@@ -2639,7 +2670,11 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "macro-hybrid",
-      "tags": ["has-remote-ui", "polyphonic", "wavetable"],
+      "tags": [
+        "has-remote-ui",
+        "polyphonic",
+        "wavetable"
+      ],
       "github_repo": "klaine/bizar",
       "default_branch": "main",
       "asset_name": "bizar-module.tar.gz",
@@ -2652,7 +2687,10 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
-      "tags": ["has-remote-ui", "wavetable"],
+      "tags": [
+        "has-remote-ui",
+        "wavetable"
+      ],
       "github_repo": "klaine/crest",
       "default_branch": "main",
       "asset_name": "crest-module.tar.gz",
@@ -2677,7 +2715,9 @@
       "author": "Nipheon",
       "component_type": "audio_fx",
       "subcategory": "utility",
-      "tags": ["chord"],
+      "tags": [
+        "chord"
+      ],
       "github_repo": "Nipheon/schwung-chord-display",
       "default_branch": "main",
       "asset_name": "chord-display-module.tar.gz",
@@ -2690,7 +2730,11 @@
       "author": "James Fish",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
-      "tags": ["chord", "fm", "wavetable"],
+      "tags": [
+        "chord",
+        "fm",
+        "wavetable"
+      ],
       "github_repo": "james-fish/schwung-quark",
       "default_branch": "main",
       "asset_name": "quark-module.tar.gz",
@@ -2720,7 +2764,13 @@
       "author": "moveless",
       "component_type": "overtake",
       "subcategory": "sequencer",
-      "tags": ["chord", "drums", "euclidean", "generative", "polyphonic"],
+      "tags": [
+        "chord",
+        "drums",
+        "euclidean",
+        "generative",
+        "polyphonic"
+      ],
       "github_repo": "eboblin/moveless",
       "default_branch": "main",
       "asset_name": "moveless-module.tar.gz",
@@ -2733,7 +2783,9 @@
       "author": "fleshinachair",
       "component_type": "sound_generator",
       "subcategory": "chiptune-retro",
-      "tags": ["vintage-emulation"],
+      "tags": [
+        "vintage-emulation"
+      ],
       "github_repo": "fleshinachair/TinySID",
       "default_branch": "main",
       "asset_name": "TinySID.tar.gz",
@@ -2746,7 +2798,12 @@
       "author": "fleshinachair",
       "component_type": "sound_generator",
       "subcategory": "wavetable",
-      "tags": ["granular", "has-remote-ui", "polyphonic", "sample-based"],
+      "tags": [
+        "granular",
+        "has-remote-ui",
+        "polyphonic",
+        "sample-based"
+      ],
       "github_repo": "fleshinachair/TinyHouse",
       "default_branch": "main",
       "asset_name": "tinyhouse-module.tar.gz",
@@ -2759,21 +2816,28 @@
       "author": "sd88me",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
-      "tags": ["cpu-heavy", "needs-assets", "vintage-emulation"],
+      "tags": [
+        "cpu-heavy",
+        "needs-assets",
+        "vintage-emulation"
+      ],
       "github_repo": "sd88me/schwung-machinemodule",
       "default_branch": "main",
       "asset_name": "machinemodule-module.tar.gz",
       "min_host_version": "1.7.3",
       "requires": "Your own Machinedrum UW OS 1.63 .syx (required, free from Elektron); optional flash image .bin for factory kits and ROM machines, and your own kit .syx dumps. Upload them on the module's page in Schwung Manager"
     },
-        {
+    {
       "id": "flukedrums",
       "name": "FlukeDrums",
       "description": "A drum machine built on happy accidents: random kits from your sample library. Roll, lock the keepers, reroll the rest, save the kit",
       "author": "aTanguay",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
-      "tags": ["generative", "sample-based"],
+      "tags": [
+        "generative",
+        "sample-based"
+      ],
       "github_repo": "aTanguay/Schwung_FlukeDrums",
       "default_branch": "main",
       "asset_name": "flukedrums-module.tar.gz",
@@ -2807,7 +2871,7 @@
       "id": "chimera",
       "name": "Schimera",
       "description": "A physically modeled human voice: every sound comes from a simulated airway (lungs, vocal folds, tongue, lips, nose), not samples. Speak a line of text at a key's pitch, sing it a syllable per key, or play a held vowel and sweep it with pad pressure. Port of jamesondh's CHIMERA engine, lightened to run on the Move.",
-      "author": "Jameson Hodge (CHIMERA engine) · port: legsmechanical",
+      "author": "Jameson Hodge (CHIMERA engine) \u00b7 port: legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
       "tags": [
@@ -2873,8 +2937,8 @@
     {
       "id": "melodee-move",
       "name": "Melodee",
-      "description": "Melodee, the groovebox by Kerem Kiliç (Ellic Studio), as a standalone session: Move restarts into Melodee and comes back when you quit. Sixteen tracks with Melodee's sampler and Chop on the 32 pads, Schwung's synths and audio effects, keygroups, MIDI and audio tracks, the sequencer, Looper, Mixer and Song with exports (stems, MPC 3, Ableton Live Set). A web page at move.local:8080 for its files.",
-      "author": "Kerem Kiliç (Ellic Studio)",
+      "description": "Melodee, the groovebox by Kerem Kili\u00e7 (Ellic Studio), as a standalone session: Move restarts into Melodee and comes back when you quit. Sixteen tracks with Melodee's sampler and Chop on the 32 pads, Schwung's synths and audio effects, keygroups, MIDI and audio tracks, the sequencer, Looper, Mixer and Song with exports (stems, MPC 3, Ableton Live Set). A web page at move.local:8080 for its files.",
+      "author": "Kerem Kili\u00e7 (Ellic Studio)",
       "component_type": "tool",
       "subcategory": "sampling-editing",
       "tags": [
@@ -2925,7 +2989,9 @@
       "author": "filliformes",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
-      "tags": ["polyphonic"],
+      "tags": [
+        "polyphonic"
+      ],
       "github_repo": "filliformes/zikzik-move",
       "default_branch": "master",
       "asset_name": "zikzik-module.tar.gz",
@@ -2938,7 +3004,9 @@
       "author": "Gennaro Palma",
       "component_type": "tool",
       "subcategory": "sequencer",
-      "tags": ["needs-assets"],
+      "tags": [
+        "needs-assets"
+      ],
       "github_repo": "gennaropalma/G.MIDI-player",
       "default_branch": "main",
       "asset_name": "g-midi-player-module.tar.gz",
@@ -2946,17 +3014,31 @@
       "requires": "Add MIDI files using Manage MIDI Files on the module's web page."
     },
     {
-      "id": "seque",
-      "name": "Seque",
-      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks: Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. Add your own gear's CC names in a devices.json",
-      "author": "jmattchan",
-      "component_type": "tool",
-      "subcategory": "sequencer",
-      "tags": ["euclidean", "generative", "polyphonic"],
-      "github_repo": "fozziedogg/schwung-seque",
+      "id": "moonivibe",
+      "name": "MooniVibe",
+      "description": "Stereo phase shifter with swappable circuit parts: four lamp-swept all-pass stages with substitutable capacitors, lamps, drive resistors and clipping diodes.",
+      "author": "Moongriffin",
+      "component_type": "audio_fx",
+      "subcategory": "modulation",
+      "github_repo": "elliotmross-max/MooniVibe",
       "default_branch": "main",
-      "asset_name": "seque-module.tar.gz",
-      "min_host_version": "1.9.4"
+      "asset_name": "moonivibe-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "moonds800",
+      "name": "MOON DS800",
+      "description": "Four-voice analogue polysynth with five sound sources per voice: two oscillators each with a triangle wavefolder and a symmetry control, a ring modulator, a sub oscillator an octave below osc 1, and noise. One resonant lowpass ladder filter per voice with its own contour and key tracking, and six modulation slots routing any source to any destination.",
+      "author": "Moongriffin",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": [
+        "polyphonic"
+      ],
+      "github_repo": "elliotmross-max/MOONDS800",
+      "default_branch": "main",
+      "asset_name": "moonds800-module.tar.gz",
+      "min_host_version": "1.7.3"
     }
   ]
 }
