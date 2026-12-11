@@ -203,6 +203,7 @@ for keys anywhere in `module.json`).
 | `claims_master_knob` | Module handles volume knob (CC 79) instead of host |
 | `claims_ccs` | A list of CC numbers the module handles while its UI is on screen; they are withheld from Move firmware for that window. See "Claiming buttons" below. |
 | `claims_edit_ccs` | Shorthand for `claims_ccs: [56, 60, 119]` — Undo, Copy and Delete. Default off. |
+| `claims_surface` | A list of surfaces the module takes from Move while its own screen is up: `"pads"`, `"steps"`. Presses and LEDs both; Move's colours are restored on every exit. See "Claiming the pads and steps" below. |
 | `raw_midi` | Skip host MIDI transforms (velocity curve, aftertouch filter); module may also bypass internal MIDI filters when set |
 | `raw_ui` | Module owns UI input handling; host won't intercept Back to return to menu (use `host_return_to_menu()` to exit) |
 | `chainable` | Marks a module as usable inside Signal Chain patches (metadata) |
@@ -1131,6 +1132,46 @@ module, and a module gets the bare buttons only.
 Press/release pairing is latched per button: whoever receives the press also
 receives the release, even if the claim changes mid-hold. Neither Move nor the
 module can be left believing a button is still held.
+
+#### Claiming the pads and steps (`capabilities.claims_surface`)
+
+A module that draws its own screen (`ui_chain.js`) and paints the pads or step
+buttons can take them from Move for as long as that screen is up, the same way
+the Scenes screen does:
+
+```json
+{
+  "capabilities": {
+    "claims_surface": ["pads"]
+  }
+}
+```
+
+While the module's screen owns the surface:
+
+- **Move's LED writes for it are stripped,** so Move cannot repaint the pads
+  (a playing clip, a preset change) over the module's colours.
+- **`"pads"` also blocks pad presses from Move** (`host_pad_block`), so the
+  module does not need to restate that itself.
+- **`"steps"` also consumes every step press:** no tap is replayed to Move, so
+  Move's step sequencer cannot be edited while the screen is up. Only claim the
+  steps if the module uses them.
+
+On **every** exit — Back, a Track tap, Shift+Vol, a jump to Global Settings,
+co-run, a set change — the claim is released and Move's last colours are put
+back. A module without this capability that paints the pads keeps today's
+behaviour: its colours stay until Move happens to redraw those pads.
+
+The claim is re-derived every frame in `reconcilePadBlock()`, never tracked at
+the exits, for the reason recorded there: the exits cannot be enumerated.
+
+**Repainting: `onSurfaceClaimed(bits)`.** Optional, in `globalThis.chain_ui`.
+Called each time the module gains a surface it did not hold — on first entry
+and whenever its screen comes back — with `bits` = `1` pads, `2` steps. Move's
+colours were put back while the module did not own the surface, so this is the
+module's cue to repaint its pads.
+
+Unknown surface names are ignored with a line in `debug.log`.
 
 ### Menu Layout Helpers
 
