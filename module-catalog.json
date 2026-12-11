@@ -2957,6 +2957,30 @@
       "default_branch": "main",
       "asset_name": "seque-module.tar.gz",
       "min_host_version": "1.9.4"
+    },
+    {
+      "id": "moonivibe",
+      "name": "MooniVibe",
+      "description": "Stereo phase shifter with swappable circuit parts: four lamp-swept all-pass stages with substitutable capacitors, lamps, drive resistors and clipping diodes.",
+      "author": "Moongriffin",
+      "component_type": "audio_fx",
+      "subcategory": "modulation",
+      "github_repo": "elliotmross-max/MooniVibe",
+      "default_branch": "main",
+      "asset_name": "moonivibe-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "moonds800",
+      "name": "MOON DS800",
+      "description": "Four-voice analogue polysynth with five sound sources per voice: two oscillators each with a triangle wavefolder and a symmetry control, a ring modulator, a sub oscillator an octave below osc 1, and noise. One resonant lowpass ladder filter per voice with its own contour and key tracking, and six modulation slots routing any source to any destination.",
+      "author": "Moongriffin",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "github_repo": "elliotmross-max/MOONDS800",
+      "default_branch": "main",
+      "asset_name": "moonds800-module.tar.gz",
+      "min_host_version": "1.7.3"
     }
-  ]
+]
 }
