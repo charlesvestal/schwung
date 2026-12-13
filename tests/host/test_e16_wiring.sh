@@ -857,8 +857,8 @@ grep -q "e16Nav = null" "$UI" && note "e16Nav is still the null seam"
 # Driven from the tick and from the external MIDI path. A constructed surface
 # nobody calls is the same gap one layer up.
 # Through the registry (every surface, one loop each), so the pin is that the
-# E16 AND the EC4 are IN it and that the loops call what they must.
-grep -qE "return \[e16Surface, ec4Surface\]" "$UI" || note "the surfaces are not in externalSurfaces()"
+# E16, the EC4 and the LCXL3 are IN it and that the loops call what they must.
+grep -qE "return \[e16Surface, ec4Surface, lcxl3Surface\]" "$UI" || note "the surfaces are not in externalSurfaces()"
 grep -qE "for \(const sf of externalSurfaces\(\)\) sf\.tick\(\)" "$UI" || note "the surface is never ticked"
 grep -qE "for \(const sf of externalSurfaces\(\)\) sf\.feedMidi\(data\)" "$UI" || note "external MIDI never reaches the surface"
 

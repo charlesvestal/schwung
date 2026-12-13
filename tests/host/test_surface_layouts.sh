@@ -253,10 +253,10 @@ perl -0ne 'exit(!/function currentEditFocus\(\) \{.*?if \(view === VIEWS\.COMPON
   || note "Follow Focus cannot see a module that draws its own screen"
 perl -0ne 'exit(!/function e16FollowFocus\(\) \{.*?\^\(synth\|fx\\d\+\|midi_fx\\d\+\)\$.*?\n\}/s)' "$UI" \
   || note "Follow Focus follows synthesised settings components"
-# A MODULE THAT DRAWS ITS OWN SCREEN publishes its knobs as ui_pages: both
-# surfaces read through surfaceGetParam, which falls back to it ONLY when the
+# A MODULE THAT DRAWS ITS OWN SCREEN publishes its knobs as ui_pages: all
+# three surfaces read through surfaceGetParam, which falls back to it ONLY when the
 # hierarchy read failed.
-[ "$(grep -c 'getParam: (key) => surfaceGetParam(focus.slot, key),' "$UI")" = 2 ] \
+[ "$(grep -c 'getParam: (key) => surfaceGetParam(focus.slot, key),' "$UI")" = 3 ] \
   || note "a surface controller does not read through surfaceGetParam"
 perl -0ne 'exit(!/function surfaceGetParam\(slot, key\) \{.*?if \(\(v === null \|\| v === undefined\) && \/:ui_hierarchy\$\/.*?:ui_pages/s)' "$UI" \
   || note "surfaceGetParam no longer falls back to ui_pages on a failed hierarchy read"

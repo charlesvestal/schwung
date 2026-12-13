@@ -343,8 +343,13 @@ export function createBinding(opts) {
     const makeController = o.makeController || null;
     const focus = o.focus;
 
+    /* Which module id sits at the focus. Optional: without it a module swapped
+     * in place (same slot, same position) is not noticed. */
+    const moduleOf = o.moduleOf || null;
+
     let ctl = null;
     let loaded = null;
+    let loadedModule = null;
     /* The surface page the controller was last moved to (see sync). */
     let syncedPage = null;
 
@@ -385,6 +390,16 @@ export function createBinding(opts) {
         sync(shown) {
             if (!this.ensure()) return false;
             const sig = focus.slot + ":" + focus.component;
+            const mod = moduleOf ? moduleOf() : null;
+            /* SWAPPED IN PLACE. A NEW controller, not a reload: load() keeps
+             * the old pages while the new contract is unread, and the value
+             * cache answers for any key both modules have. */
+            if (sig === loaded && mod && loadedModule && mod !== loadedModule) {
+                ctl = makeController(live);
+                loaded = null;
+                focus.setPage(0);
+            }
+            if (mod || sig !== loaded) loadedModule = mod;
             if (sig !== loaded) {
                 loaded = sig;
                 syncedPage = null;

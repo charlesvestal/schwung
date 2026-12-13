@@ -241,6 +241,49 @@ export function createMixer(io) {
             return false;
         },
 
+        /*
+         * ABSOLUTE POSITION, for a surface with FADERS (the LCXL3): where a
+         * control sits along its travel, 0..1, and the write that puts it
+         * there. The travel is mixerRange's -- the level linear in dB -- so a
+         * fader and a knob agree on where "half" is. null = not read.
+         */
+        fraction(enc, shift) {
+            const row = rowOf(enc), s = colOf(enc);
+            if (row === 0 && shift) return tracks[s].pan === null ? null : (tracks[s].pan + 1) / 2;
+            if (row === 0) {
+                if (tracks[s].vol === null) return null;
+                const db = volToDb(tracks[s].vol);
+                return isFinite(db) ? Math.max(0, Math.min(1, (db - LEVEL_DB_FLOOR) / LEVEL_RANGE.span)) : 0;
+            }
+            if (row === 1 || row === 2) return tracks[s].send[row - 1] === null ? null : tracks[s].send[row - 1] / SEND_MAX;
+            if (s < 2) return returns[s] === null ? null : returns[s] / SEND_MAX;
+            return s === 3 && filter !== null ? (filter + 1) / 2 : null;
+        },
+        setFraction(enc, f, shift) {
+            if (mixer.fraction(enc, shift) === null) return false;
+            f = Math.max(0, Math.min(1, f));
+            const row = rowOf(enc), s = colOf(enc);
+            /* A bipolar control rests on its centre: no fader step is exactly
+             * one half, so the three nearest count as it. */
+            const bi = Math.abs(f - 0.5) < 0.012 ? 0 : f * 2 - 1;
+            if (row === 0 && shift) {
+                const p = Math.round(bi * 100) / 100;
+                if (setSlot(s, "slot:pan", p.toFixed(2)) === false) return false;
+                tracks[s].pan = p;
+            } else if (row === 0) {
+                const v = dbToVol(LEVEL_DB_FLOOR + f * LEVEL_RANGE.span);
+                if (setSlot(s, "slot:volume", v.toFixed(4)) === false) return false;
+                tracks[s].vol = v;
+            } else if (row === 1 || row === 2) {
+                sendMem[s][row - 1] = null;
+                writeSend(s, row - 1, f * SEND_MAX);
+            } else if (s < 2) {
+                returnMem[s] = null;
+                writeReturn(s, f * SEND_MAX);
+            } else writeFilter(bi);
+            return true;
+        },
+
         /** The cell for an encoder: { label, value } for the screen. */
         cell(enc) {
             const row = rowOf(enc), s = colOf(enc);

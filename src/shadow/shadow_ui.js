@@ -164,6 +164,9 @@ import { createSurface as createE16Surface, E16_PULSES_PER_DETENT, E16_ACCEL }
 import { createEc4Surface, DEFAULT_SETUP as EC4_DEFAULT_SETUP,
          DEFAULT_PULSES_PER_DETENT as EC4_DEFAULT_PULSES }
     from '/data/UserData/schwung/shared/ec4_surface.mjs';
+import { createLcxl3Surface, DEFAULT_PULSES_PER_DETENT as LCXL3_DEFAULT_PULSES }
+    from '/data/UserData/schwung/shared/lcxl3_surface.mjs';
+import { claims as lcxl3Claims } from '/data/UserData/schwung/shared/lcxl3_protocol.mjs';
 import { createController as createPageController }
     from '/data/UserData/schwung/shared/param_pages/page_controller.mjs';
 import {
@@ -13319,7 +13322,41 @@ function drawEc4Setup() {
 
 
 /*
- * EVERY SURFACE, indexed by Ext Surface - 1 (1 = OXI E16, 2 = Faderfox EC4).
+ * THE LAUNCH CONTROL XL 3 (Surface = LCXL3) -- src/shared/lcxl3_surface.mjs,
+ * docs/LCXL3_SURFACE.md. Its DAW port is the device's second USB port, and
+ * which cable that is from Move's USB-A is unmeasured: seeking tries 2 and 3
+ * and keeps the one that answers. To pin one, or to match the knob feel:
+ *   ssh ableton@move.local "echo 3 > /data/UserData/schwung/lcxl3_cable"
+ *   ssh ableton@move.local "echo 0.8 > /data/UserData/schwung/lcxl3_knob_scale"
+ * The log names the cable and says whether SysEx got through ("lcxl3:").
+ */
+const lcxl3Cable = armedFileNumber("lcxl3_cable", (t) => parseInt(t, 10),
+    (n) => n === 2 || n === 3, 0);
+const lcxl3KnobScale = armedFileNumber("lcxl3_knob_scale", parseFloat,
+    (n) => n > 0 && n <= 32, LCXL3_DEFAULT_PULSES);
+
+const lcxl3Surface = createLcxl3Surface({
+    now: () => Date.now(),
+    cablesOf: () => (lcxl3Cable() ? [lcxl3Cable()] : [2, 3]),
+    send: (packets, cable) => {
+        if (cable === 2) return typeof move_midi_external_send === "function" && move_midi_external_send(packets);
+        return typeof move_midi_cable_send === "function" && move_midi_cable_send(cable, packets);
+    },
+    chainOf: e16ChainShape,
+    followFocusOf: e16FollowFocus,
+    moduleNameOf: (id) => getModuleDisplayName(id),
+    pulsesPerDetentOf: lcxl3KnobScale,
+    log: (line) => console.log(line),
+    makeController: (focus) => createPageController({
+        getParam: (key) => surfaceGetParam(focus.slot, key),
+        setParam: (key, value) => surfaceSetParam(focus.slot, key, value),
+    }),
+    mixer: surfaceMixerIo,
+});
+
+/*
+ * EVERY SURFACE, indexed by Ext Surface - 1 (1 = OXI E16, 2 = Faderfox EC4,
+ * 3 = Novation LCXL3).
  * One device at a time -- both read the same claimed CCs (e16_claim.h) -- but
  * every surface is fed and ticked: a disabled one gates itself, and still owes
  * its goodbye (the E16's EXIT, the EC4's names) after being switched off.
@@ -13327,7 +13364,7 @@ function drawEc4Setup() {
  * early callers (setSlotParam during init) must not trip their TDZ.
  */
 function externalSurfaces() {
-    return [e16Surface, ec4Surface];
+    return [e16Surface, ec4Surface, lcxl3Surface];
 }
 
 function setExternalSurfaceFollow(v) {
@@ -13366,9 +13403,9 @@ function e16FollowFocus() {
 }
 
 function setExternalSurfaceMode(v) {
-    /* 1 = OXI E16, 2 = Faderfox EC4. One device at a time: both are read
-     * from the same claimed CCs (src/host/e16_claim.h). */
-    const mode = (v === 1 || v === 2) ? v : 0;
+    /* 1 = OXI E16, 2 = Faderfox EC4, 3 = Novation LCXL3. One device at a
+     * time: Move's USB-A takes one. */
+    const mode = (v === 1 || v === 2 || v === 3) ? v : 0;
     if (mode === externalSurfaceMode) return;
     externalSurfaceMode = mode;
     /* EXIT is sent from here, once, or the device is left blank with the
@@ -22673,7 +22710,8 @@ let scenesPadsOwned = false;
  * and returns early when unchanged, so a per-tick restate is a byte compare. */
 function reconcileExternalSurface() {
     if (typeof host_external_surface !== "function") return;
-    host_external_surface(externalSurfaceMode ? 1 : 0);
+    /* Whose messages the shim claims: the E16 / EC4 map or the LCXL3's. */
+    host_external_surface(externalSurfaceMode === 3 ? 2 : externalSurfaceMode ? 1 : 0);
 }
 
 /*
@@ -31901,7 +31939,8 @@ globalThis.onMidiMessageExternal = function(data) {
     /* The CC map, never for a message the active surface claims (its own
      * encoders: CC 1-16 on channel 1 -- e16_claim.h, the EC4 uses the same). */
     if (data && data.length >= 3 && (data[0] & 0xF0) === 0xB0) {
-        const claimed = externalSurfaceMode !== 0 && (data[0] & 0x0F) === 0 && data[1] >= 1 && data[1] <= 16;
+        const claimed = externalSurfaceMode === 3 ? lcxl3Claims(data[0], data[1])
+            : externalSurfaceMode !== 0 && (data[0] & 0x0F) === 0 && data[1] >= 1 && data[1] <= 16;
         try { ccMap.feed(data[0], data[1], data[2], claimed); } catch (e) {}
     }
     if (dispatchCanvasMidi(data, "external")) {

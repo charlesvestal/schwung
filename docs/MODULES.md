@@ -1011,8 +1011,8 @@ active tools receive it until hidden, exited or suspended.
 
 **Your knobs on an external surface (`ui_pages`).** A module that draws its
 own screen often refuses `ui_hierarchy` on purpose, because serving one stops
-the host from loading `ui_chain.js`. External control surfaces (the E16 and
-EC4) have no other way to find its parameters. So such a module can serve the
+the host from loading `ui_chain.js`. External control surfaces (the E16,
+EC4 and LCXL3) have no other way to find its parameters. So such a module can serve the
 same document under `ui_pages`: when a surface's `ui_hierarchy` read fails, it
 reads `ui_pages` instead and lays out those knobs. A module serving neither shows
 "No controls" on the surface. Teng is the reference.
