@@ -96,8 +96,7 @@ tools/lcxl3/usb_a_probe.sh
 
 If it browns out, put it behind a powered hub: 500 mA is all the port gives.
 
-**The relay** (written before direct USB-A was known to work; never tried with a
-Move): Move and the LCXL3 both on a Mac, joined by a small program.
+**The relay** (tried with a Move, 2026-12-13: works the same as direct USB-A): Move and the LCXL3 both on a Mac, joined by a small program.
 Move's end is its USB-C Standalone Port, which arrives as cable 2.
 
 ```bash
