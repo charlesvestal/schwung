@@ -13324,8 +13324,8 @@ function drawEc4Setup() {
 /*
  * THE LAUNCH CONTROL XL 3 (Surface = LCXL3) -- src/shared/lcxl3_surface.mjs,
  * docs/LCXL3_SURFACE.md. Its DAW port is the device's second USB port, and
- * which cable that is from Move's USB-A is unmeasured: seeking tries 2 and 3
- * and keeps the one that answers. To pin one, or to match the knob feel:
+ * which came in on cable 2 on the one device tried: seeking tries 2 and 3 and
+ * keeps the one that answers. To pin one, or to match the knob feel:
  *   ssh ableton@move.local "echo 3 > /data/UserData/schwung/lcxl3_cable"
  *   ssh ableton@move.local "echo 0.8 > /data/UserData/schwung/lcxl3_knob_scale"
  * The log names the cable and says whether SysEx got through ("lcxl3:").

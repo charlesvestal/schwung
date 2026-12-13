@@ -40,7 +40,8 @@ static inline int lcxl3_claims_msg(int surface_active, int status, int d1) {
 /*
  * Cable 2 is Move's external port and every other surface's only cable. The
  * LCXL3 has several USB-MIDI ports and DAW mode is on the SECOND, which may
- * reach the mailbox as the next cable along: unmeasured, so both are taken.
+ * reach the mailbox as the next cable along. On the one device tried it came in
+ * on cable 2; cable 3 is taken too in case another differs.
  * Never cable 0 (Move's own controls), 14 or 15 (system, SPI protocol).
  */
 static inline int surface_cable_ok(int claim, int cable) {

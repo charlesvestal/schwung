@@ -26,8 +26,9 @@
  *     it is about to drive (pickup), and says which way to go.
  *   - THE USER'S CUSTOM MODES ARE THE USER'S: while one is selected nothing is
  *     written and nothing is read.
- *   - WHICH CABLE the DAW port arrives on from Move's USB-A is unmeasured, so
- *     seeking tries each in turn and keeps the one that answers.
+ *   - WHICH CABLE the DAW port arrives on was 2 on the one device tried, but
+ *     nothing promises it, so seeking tries 2 and 3 and keeps the one that
+ *     answers.
  *
  * Pure: every host call is injected, so tests/host drives the whole path.
  */
