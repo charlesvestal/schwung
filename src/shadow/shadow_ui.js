@@ -12196,6 +12196,19 @@ function e16Send(packets) {
 }
 
 /*
+ * A `+` position waiting for its module exists ONLY in chainConfigs, and the
+ * slot is marked stale while it waits (beginChainInsertFromAddBox). A surface
+ * looks at every slot all the time, so refreshing this one reloaded it from the
+ * DSP, dropped the position, and the pick then did nothing at all.
+ */
+function chainInsertAwaitingPick(slotIndex) {
+    const p = pendingChainInsert;
+    if (!p || p.id !== slotChainTarget(slotIndex).id) return false;
+    const list = (chainConfigs[slotIndex] || {})[p.section] || [];
+    return p.index < list.length && !list[p.index];
+}
+
+/*
  * The chain, in the shape e16_map.buildMap wants: four slots of module NAMES.
  *
  * chainConfigs holds entries, not ids (`{module, params}` or null), and
@@ -12221,7 +12234,9 @@ function e16ChainShape() {
          * an unanswered slot is retried at most once a second, never once per
          * call: each retry is a run of ~2.8 ms blocking reads. */
         let cfg;
-        if (chainConfigFresh[s] || now - e16ChainReadAt[s] >= 1000) {
+        if (chainInsertAwaitingPick(s)) {
+            cfg = chainConfigs[s];
+        } else if (chainConfigFresh[s] || now - e16ChainReadAt[s] >= 1000) {
             if (!chainConfigFresh[s]) e16ChainReadAt[s] = now;
             cfg = ensureChainConfigFresh(s);
         } else {
