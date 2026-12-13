@@ -2957,6 +2957,20 @@
       "default_branch": "main",
       "asset_name": "seque-module.tar.gz",
       "min_host_version": "1.9.4"
+    },
+    {
+      "id": "pianoteq",
+      "name": "Pianoteq",
+      "description": "Schwung host for Pianoteq virtual piano and instrument suite. Module does not include Pianoteq. Download binaries for demo or full version from modartt.com to use it on Schwung.",
+      "author": "Pascal Dubucq",
+      "component_type": "sound_generator",
+      "subcategory": "physical-modeling",
+      "tags": ["needs-assets", "polyphonic"],
+      "github_repo": "pdubucq/schwung-pianoteq",
+      "default_branch": "main",
+      "asset_name": "pianoteq-module.tar.gz",
+      "min_host_version": "1.7.0",
+      "requires": "Your own copy of Pianoteq for Linux (free trial or licensed, from modartt.com), copied to the Move over SSH; the preset list is built on a computer with Docker"
     }
   ]
 }
