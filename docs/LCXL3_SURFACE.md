@@ -58,8 +58,8 @@ title was tried to 17 characters without reaching its limit.
 - Filling the whole screen: ~925 USB-MIDI packets, ~1.1 s.
 - A module swapped in place (same slot, same position) must be noticed by module
   id: `createBinding`'s `moduleOf`. Without it the knobs went on writing OB-Xd
-  parameters into Osirus. The E16 and EC4 do not pass it yet, so they
-  should have the same bug (read from the code, not tried).
+  parameters into Osirus. Every surface passes it
+  (`tests/host/test_surface_module_swap.sh`).
 - Cost: in QuickJS on a Mac, ~0.03 ms a tick against ~0.2 ms for the EC4.
 
 **Not measured:** ticks per rotation. `DEFAULT_PULSES_PER_DETENT` is a guess:

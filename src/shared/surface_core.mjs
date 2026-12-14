@@ -343,8 +343,8 @@ export function createBinding(opts) {
     const makeController = o.makeController || null;
     const focus = o.focus;
 
-    /* Which module id sits at the focus. Optional: without it a module swapped
-     * in place (same slot, same position) is not noticed. */
+    /* Which module id sits at the focus. Every surface passes it: without it a
+     * module swapped in place (same slot, same position) is not noticed. */
     const moduleOf = o.moduleOf || null;
 
     let ctl = null;
