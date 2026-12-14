@@ -2948,7 +2948,7 @@
     {
       "id": "seque",
       "name": "Seque",
-      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks: Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. Add your own gear's CC names in a devices.json",
+      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks, with Moono, a built-in Moog-style mono synth (new Dec 12 2026): Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. Add your own gear's CC names in a devices.json",
       "author": "jmattchan",
       "component_type": "tool",
       "subcategory": "sequencer",
