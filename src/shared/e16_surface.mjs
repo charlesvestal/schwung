@@ -962,7 +962,7 @@ export { createNav, MAP_MAX_HOLD_MS, MAP_SHOW_DELAY_MS } from "./layout_map.mjs"
 import { createMapLayout } from "./layout_map.mjs";
 import { createKnobsLayout } from "./layout_knobs.mjs";
 import { createCustomLayout, customSeams, NAV_CUSTOM } from "./layout_custom.mjs";
-import { NAV_MAP, NAV_KNOBS, screenLabels } from "./layout_common.mjs";
+import { NAV_MAP, NAV_KNOBS, moduleNameFor, screenLabels } from "./layout_common.mjs";
 
 /* The E16's step for choices: its relative encoders already carry their own
  * acceleration, so an enum goes through the knob engine as on Move, and a
@@ -1153,7 +1153,8 @@ export function createSurface(io) {
     /* THE focus and the controller bound to it -- surface_core.mjs, shared
      * with every surface. `ctl` and `loaded` are read through the binding. */
     const focus = createFocus({ chainOf, followFocusOf });
-    const binding = createBinding({ makeController, focus });
+    const binding = createBinding({ makeController, focus,
+                                    moduleOf: () => moduleNameFor(chainOf(), focus.slot, focus.component) });
     const { metaOf } = binding;
     /* The E16's rotation is taken as Move's (one pulse, one detent); what the
      * feel adds here is the Mixer through the knob engine. */

@@ -24,7 +24,7 @@ ctl = createController({ getParam: (k) => gio.getParam(k), setParam: (k, v) => g
 ctl.load({ slot: 0, component: "global", prefix: "global", visible: gio.visible, paginate: false });
 for (let i = 0; i < 30; i++) { t += 16; ctl.tick(); }
 const surfaces = () => (ctl.pages.find((p) => p.name === "Surfaces") || {}).keys || [];
-eq("the Surface row names CC Only first", G.SURFACES_PARAMS[0].options, ["CC Only", "E16", "EC4"]);
+eq("the Surface row names CC Only first", G.SURFACES_PARAMS[0].options, ["CC Only", "E16", "EC4", "LCXL3"]);
 eq("under CC Only: no Follow Focus, no Surface Nav", surfaces().filter(Boolean), ["external_surface", "ec4_setup"]);
 ctl.goToPage(ctl.pages.findIndex((p) => p.name === "Surfaces"), { remember: false });
 /* An enum steps one option per ENUM_DELTA_DIV (4) detents. */
@@ -32,6 +32,10 @@ for (let d = 0; d < 4; d++) { t += 50; ctl.onKnobTurn(0, 1, t); }
 for (let i = 0; i < 30; i++) { t += 16; ctl.tick(); }
 eq("turning Surface to E16 brings both rows back, on the page, with no re-entry",
    surfaces().filter(Boolean), ["external_surface", "follow_focus", "surface_nav", "ec4_setup"]);
+for (let d = 0; d < 8; d++) { t += 50; ctl.onKnobTurn(0, 1, t); }
+for (let i = 0; i < 30; i++) { t += 16; ctl.tick(); }
+eq("the LCXL3 has one layout of its own, so no Surface Nav",
+   [state.external_surface, surfaces().filter(Boolean)], ["3", ["external_surface", "follow_focus", "ec4_setup"]]);
 console.log(fails ? "FAILED " + fails : "PASS");
 process.exit(fails ? 1 : 0);
 '

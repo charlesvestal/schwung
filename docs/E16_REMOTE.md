@@ -6,8 +6,9 @@ marked otherwise.
 
 ## The surface, and what it shares
 
-The E16 is one of two external surfaces (Global Settings → Surfaces → Ext
-Surface); the other is the Faderfox EC4 (`docs/EC4_SURFACE.md`). What they
+The E16 is one of three external surfaces (Global Settings → Surfaces → Ext
+Surface); the others are the Faderfox EC4 (`docs/EC4_SURFACE.md`) and the
+Novation LCXL3 (`docs/LCXL3_SURFACE.md`). What they
 DRIVE is shared in `src/shared/surface_core.mjs` — the focus, the page
 controller, the knob feel and presence — and this file is about the E16's
 wire. The Mixer is a **tap** of Shift on both devices (it was a double tap

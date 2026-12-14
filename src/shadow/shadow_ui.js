@@ -164,6 +164,9 @@ import { createSurface as createE16Surface, E16_PULSES_PER_DETENT, E16_ACCEL }
 import { createEc4Surface, DEFAULT_SETUP as EC4_DEFAULT_SETUP,
          DEFAULT_PULSES_PER_DETENT as EC4_DEFAULT_PULSES }
     from '/data/UserData/schwung/shared/ec4_surface.mjs';
+import { createLcxl3Surface, DEFAULT_PULSES_PER_DETENT as LCXL3_DEFAULT_PULSES }
+    from '/data/UserData/schwung/shared/lcxl3_surface.mjs';
+import { claims as lcxl3Claims } from '/data/UserData/schwung/shared/lcxl3_protocol.mjs';
 import { createController as createPageController }
     from '/data/UserData/schwung/shared/param_pages/page_controller.mjs';
 import {
@@ -7304,6 +7307,7 @@ function applyLivePreview(state, selected) {
 let loadedModuleUi = null;       // The chain_ui object from loaded module
 let loadedModuleSlot = -1;       // Which slot the module UI is for
 let loadedModuleComponent = "";  // a component key: "synth", "midiFx", or "fxN"
+let loadedModuleId = "";        // module id of the loaded UI (claims_surface lookup)
 let moduleUiLoadError = false;   // True if load failed
 
 /* Asset warning overlay state */
@@ -7562,6 +7566,7 @@ function loadModuleUi(slot, componentKey, moduleId) {
 
     loadedModuleSlot = slot;
     loadedModuleComponent = componentKey;
+    loadedModuleId = moduleId || "";
     moduleUiLoadError = false;
 
     /* Call init if available */
@@ -7577,6 +7582,7 @@ function unloadModuleUi() {
     loadedModuleUi = null;
     loadedModuleSlot = -1;
     loadedModuleComponent = "";
+    loadedModuleId = "";
     moduleUiLoadError = false;
     globalThis.chain_ui = null;
     clearModuleParamShims();
@@ -12196,6 +12202,19 @@ function e16Send(packets) {
 }
 
 /*
+ * A `+` position waiting for its module exists ONLY in chainConfigs, and the
+ * slot is marked stale while it waits (beginChainInsertFromAddBox). A surface
+ * looks at every slot all the time, so refreshing this one reloaded it from the
+ * DSP, dropped the position, and the pick then did nothing at all.
+ */
+function chainInsertAwaitingPick(slotIndex) {
+    const p = pendingChainInsert;
+    if (!p || p.id !== slotChainTarget(slotIndex).id) return false;
+    const list = (chainConfigs[slotIndex] || {})[p.section] || [];
+    return p.index < list.length && !list[p.index];
+}
+
+/*
  * The chain, in the shape e16_map.buildMap wants: four slots of module NAMES.
  *
  * chainConfigs holds entries, not ids (`{module, params}` or null), and
@@ -12221,7 +12240,9 @@ function e16ChainShape() {
          * an unanswered slot is retried at most once a second, never once per
          * call: each retry is a run of ~2.8 ms blocking reads. */
         let cfg;
-        if (chainConfigFresh[s] || now - e16ChainReadAt[s] >= 1000) {
+        if (chainInsertAwaitingPick(s)) {
+            cfg = chainConfigs[s];
+        } else if (chainConfigFresh[s] || now - e16ChainReadAt[s] >= 1000) {
             if (!chainConfigFresh[s]) e16ChainReadAt[s] = now;
             cfg = ensureChainConfigFresh(s);
         } else {
@@ -13304,7 +13325,41 @@ function drawEc4Setup() {
 
 
 /*
- * EVERY SURFACE, indexed by Ext Surface - 1 (1 = OXI E16, 2 = Faderfox EC4).
+ * THE LAUNCH CONTROL XL 3 (Surface = LCXL3) -- src/shared/lcxl3_surface.mjs,
+ * docs/LCXL3_SURFACE.md. Its DAW port is the device's second USB port, and
+ * which came in on cable 2 on the one device tried: seeking tries 2 and 3 and
+ * keeps the one that answers. To pin one, or to match the knob feel:
+ *   ssh ableton@move.local "echo 3 > /data/UserData/schwung/lcxl3_cable"
+ *   ssh ableton@move.local "echo 0.8 > /data/UserData/schwung/lcxl3_knob_scale"
+ * The log names the cable and says whether SysEx got through ("lcxl3:").
+ */
+const lcxl3Cable = armedFileNumber("lcxl3_cable", (t) => parseInt(t, 10),
+    (n) => n === 2 || n === 3, 0);
+const lcxl3KnobScale = armedFileNumber("lcxl3_knob_scale", parseFloat,
+    (n) => n > 0 && n <= 32, LCXL3_DEFAULT_PULSES);
+
+const lcxl3Surface = createLcxl3Surface({
+    now: () => Date.now(),
+    cablesOf: () => (lcxl3Cable() ? [lcxl3Cable()] : [2, 3]),
+    send: (packets, cable) => {
+        if (cable === 2) return typeof move_midi_external_send === "function" && move_midi_external_send(packets);
+        return typeof move_midi_cable_send === "function" && move_midi_cable_send(cable, packets);
+    },
+    chainOf: e16ChainShape,
+    followFocusOf: e16FollowFocus,
+    moduleNameOf: (id) => getModuleDisplayName(id),
+    pulsesPerDetentOf: lcxl3KnobScale,
+    log: (line) => console.log(line),
+    makeController: (focus) => createPageController({
+        getParam: (key) => surfaceGetParam(focus.slot, key),
+        setParam: (key, value) => surfaceSetParam(focus.slot, key, value),
+    }),
+    mixer: surfaceMixerIo,
+});
+
+/*
+ * EVERY SURFACE, indexed by Ext Surface - 1 (1 = OXI E16, 2 = Faderfox EC4,
+ * 3 = Novation LCXL3).
  * One device at a time -- both read the same claimed CCs (e16_claim.h) -- but
  * every surface is fed and ticked: a disabled one gates itself, and still owes
  * its goodbye (the E16's EXIT, the EC4's names) after being switched off.
@@ -13312,7 +13367,7 @@ function drawEc4Setup() {
  * early callers (setSlotParam during init) must not trip their TDZ.
  */
 function externalSurfaces() {
-    return [e16Surface, ec4Surface];
+    return [e16Surface, ec4Surface, lcxl3Surface];
 }
 
 function setExternalSurfaceFollow(v) {
@@ -13351,9 +13406,9 @@ function e16FollowFocus() {
 }
 
 function setExternalSurfaceMode(v) {
-    /* 1 = OXI E16, 2 = Faderfox EC4. One device at a time: both are read
-     * from the same claimed CCs (src/host/e16_claim.h). */
-    const mode = (v === 1 || v === 2) ? v : 0;
+    /* 1 = OXI E16, 2 = Faderfox EC4, 3 = Novation LCXL3. One device at a
+     * time: Move's USB-A takes one. */
+    const mode = (v === 1 || v === 2 || v === 3) ? v : 0;
     if (mode === externalSurfaceMode) return;
     externalSurfaceMode = mode;
     /* EXIT is sent from here, once, or the device is left blank with the
@@ -22481,6 +22536,56 @@ function moduleClaimedCcs(moduleId) {
     return v;
 }
 
+/* ── Surface claims: capabilities.claims_surface ───────────────────────────────────────
+ *
+ * The Scenes screen takes the pads and steps from Move -- presses AND LEDs --
+ * through shadow_control_t.scene_surface: while a bit is set the shim strips
+ * Move's LED writes for that surface, and on release it replays Move's cached
+ * colours (shadow_led_queue.c). A module that draws its own screen gets the
+ * same handover by declaring which surfaces it takes:
+ *
+ *     "capabilities": { "claims_surface": ["pads"] }      // or ["pads", "steps"]
+ *
+ * Without it, a module that blocks the pads (host_pad_block) still leaves
+ * Move free to repaint them under it, and nothing puts Move's colours back
+ * when its screen goes -- Move only re-sends a pad when IT thinks the pad
+ * changed, so the module's colours stay until Move happens to redraw.
+ *
+ * Opt-in, per surface, because taking a surface is more than its lights:
+ * "steps" also consumes every step press (no tap is replayed to Move), so a
+ * module that does not use the steps must not lose Move's step editing.
+ * Unknown names are ignored with a log line, like claims_ccs's denied CCs. */
+const SURFACE_CLAIM_BITS = { pads: 1, steps: 2 };   /* SCENE_SURF_PADS / SCENE_SURF_STEPS */
+let surfaceClaimCache = {};
+
+/* The surface bits `moduleId` declares, 0 = none. Cached per module: the
+ * lookup is a file read. A read that THROWS is not cached (same rule as
+ * moduleClaimedCcs): one bad read must not stick for the session. */
+function moduleClaimedSurface(moduleId) {
+    if (!moduleId) return 0;
+    if (moduleId in surfaceClaimCache) return surfaceClaimCache[moduleId];
+    let meta = null;
+    try {
+        if (typeof host_get_module_metadata === "function") {
+            meta = host_get_module_metadata(moduleId);
+        }
+    } catch (e) {
+        debugLog(`claims_surface: metadata read for ${moduleId} failed (${e}) -- not cached`);
+        return 0;
+    }
+    const caps = (meta && meta.capabilities) || {};
+    let bits = 0;
+    if (Array.isArray(caps.claims_surface)) {
+        for (const name of caps.claims_surface) {
+            const bit = SURFACE_CLAIM_BITS[String(name)];
+            if (bit) bits |= bit;
+            else debugLog(`claims_surface: ${moduleId} asked for unknown surface "${name}" -- ignored`);
+        }
+    }
+    surfaceClaimCache[moduleId] = bits;
+    return bits;
+}
+
 /* pad_block is RESTATED every tick, never edged.
  *
  * A component's ui_chain.js takes the pads with host_pad_block(1) — 9W9 does,
@@ -22631,23 +22736,40 @@ function reconcilePadBlock() {
      * the flags on its own when the display closes. */
     const onScreen = typeof shadow_get_display_mode !== "function" || shadow_get_display_mode() === 1;
     const scenesOwnPads = view === VIEWS.SCENES && onScreen;
+    const moduleOwnsPads = view === VIEWS.COMPONENT_EDIT &&
+                           loadedModuleUi && loadedModuleUi.tick &&
+                           !coRunUiActive();
+    /* A module that declares capabilities.claims_surface takes those surfaces
+     * exactly as the Scenes screen does, and only while its own screen owns
+     * the pads AND is on screen -- the same window, restated from the same
+     * place, so every exit releases it and Move's colours go back. */
+    const moduleSurface = (moduleOwnsPads && onScreen) ? moduleClaimedSurface(loadedModuleId) : 0;
     /* 1 = pads, 2 = steps (SCENE_SURF_*): the Scenes screen takes both. */
-    if (typeof host_scene_surface === "function") host_scene_surface(scenesOwnPads ? 3 : 0);
+    if (typeof host_scene_surface === "function") host_scene_surface(scenesOwnPads ? 3 : moduleSurface);
     if (scenesOwnPads !== scenesPadsOwned) {
         scenesPadsOwned = scenesOwnPads;
         /* Regained: Move's colours were put back while we did not own them. */
         if (scenesOwnPads) scenesScreen.paintLeds(true);
     }
-    if (scenesOwnPads) {
+    if (moduleSurface !== moduleSurfaceOwned) {
+        const gained = moduleSurface & ~moduleSurfaceOwned;
+        moduleSurfaceOwned = moduleSurface;
+        /* Regained (or first taken): Move's colours were put back while the
+         * module did not own the surface, so it must repaint -- the module's
+         * counterpart of scenesScreen.paintLeds(true) above. */
+        if (gained && loadedModuleUi && typeof loadedModuleUi.onSurfaceClaimed === "function") {
+            try { loadedModuleUi.onSurfaceClaimed(moduleSurface); }
+            catch (e) { debugLog("claims_surface: onSurfaceClaimed threw: " + e); }
+        }
+    }
+    if (scenesOwnPads || (moduleSurface & SURFACE_CLAIM_BITS.pads)) {
         if (typeof host_pad_block === "function") host_pad_block(1);
         return;
     }
-    const moduleOwnsPads = view === VIEWS.COMPONENT_EDIT &&
-                           loadedModuleUi && loadedModuleUi.tick &&
-                           !coRunUiActive();
     if (!moduleOwnsPads && typeof host_pad_block === "function") host_pad_block(0);
 }
 let scenesPadsOwned = false;
+let moduleSurfaceOwned = 0;
 
 /* The shim's copy of "is a surface attached" is RESTATED, never memoised.
  *
@@ -22658,7 +22780,8 @@ let scenesPadsOwned = false;
  * and returns early when unchanged, so a per-tick restate is a byte compare. */
 function reconcileExternalSurface() {
     if (typeof host_external_surface !== "function") return;
-    host_external_surface(externalSurfaceMode ? 1 : 0);
+    /* Whose messages the shim claims: the E16 / EC4 map or the LCXL3's. */
+    host_external_surface(externalSurfaceMode === 3 ? 2 : externalSurfaceMode ? 1 : 0);
 }
 
 /*
@@ -31886,7 +32009,8 @@ globalThis.onMidiMessageExternal = function(data) {
     /* The CC map, never for a message the active surface claims (its own
      * encoders: CC 1-16 on channel 1 -- e16_claim.h, the EC4 uses the same). */
     if (data && data.length >= 3 && (data[0] & 0xF0) === 0xB0) {
-        const claimed = externalSurfaceMode !== 0 && (data[0] & 0x0F) === 0 && data[1] >= 1 && data[1] <= 16;
+        const claimed = externalSurfaceMode === 3 ? lcxl3Claims(data[0], data[1])
+            : externalSurfaceMode !== 0 && (data[0] & 0x0F) === 0 && data[1] >= 1 && data[1] <= 16;
         try { ccMap.feed(data[0], data[1], data[2], claimed); } catch (e) {}
     }
     if (dispatchCanvasMidi(data, "external")) {
