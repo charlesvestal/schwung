@@ -106,6 +106,8 @@ export function createMixer(io) {
 
     /* The reads, as a list, so load() and refreshNext() share one order. */
     const READS = [];
+    /* Where each track's level, sends and pan sit in its own run of reads. */
+    const READ_VOL = 0, READ_SEND = 3, READ_PAN = 5, READS_PER_TRACK = 6;
     for (let s = 0; s < TRACKS; s++) {
         READS.push(() => { tracks[s].vol = num(getSlot(s, "slot:volume")); });
         READS.push(() => { const v = num(getSlot(s, "slot:muted")); tracks[s].muted = v === null ? null : v > 0; });
@@ -141,6 +143,14 @@ export function createMixer(io) {
         load() { for (const r of READS) r(); readAt = 0; },
         /** Re-read ONE value, round robin (changes made elsewhere). */
         refreshNext() { READS[readAt](); readAt = (readAt + 1) % READS.length; },
+        /** Re-read ONE control now: refreshNext takes seconds to come round. */
+        refresh(enc, shift) {
+            const row = rowOf(enc), s = colOf(enc), returnsAt = TRACKS * READS_PER_TRACK;
+            if (row === 0) READS[s * READS_PER_TRACK + (shift ? READ_PAN : READ_VOL)]();
+            else if (row === 1 || row === 2) READS[s * READS_PER_TRACK + READ_SEND + row - 1]();
+            else if (s < 2) READS[returnsAt + s]();
+            else if (s === 3) READS[returnsAt + 2]();
+        },
 
         /* A track's pan back to the centre (the knobs layout's PAN push). */
         centrePan(s) {

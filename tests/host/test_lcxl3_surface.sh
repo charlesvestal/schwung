@@ -159,7 +159,7 @@ function rig(opts) {
   r.press(46); eq("mute slot 2", r.params["1slot:muted"], "1");
   eq("...lit, and named", [r.d.led[46][0] > 50, r.d.text[0x36].slice(1)], [true, ["Slot 2", "Muted"]]);
   r.press(49); r.press(50);
-  eq("solo is exclusive on the LEDs at once", [r.d.led[49][0] > 50, r.d.led[50][0] > 50], [false, true]);
+  eq("two slots can be soloed together, and both stay lit", [r.params["0slot:soloed"], r.params["1slot:soloed"], r.d.led[49][0] > 50, r.d.led[50][0] > 50], ["1", "1", true, true]);
 
   /* ---- faders ---- */
   r.fader(0, 10);
@@ -171,6 +171,22 @@ function rig(opts) {
   r.fader(0, 0); eq("the bottom is silence", [Number(r.params["0slot:volume"]), r.d.text[5][2]], [0, "-inf dB"]);
   r.params["0slot:volume"] = "1"; r.run(5000); r.fader(0, 3);
   eq("a value changed elsewhere lets go of the fader", r.params["0slot:volume"], "1");
+  /* ...at once, not when the Mixer next comes round to that value (~3.4 s).
+   * On hardware a fader moved 1 s after the change took the level from -2.3 to
+   * -25.7 dB. Every kind of value a fader drives. */
+  r.fader(0, 0); r.fader(0, 127); r.fader(0, 60); r.params["0slot:volume"] = "1"; r.run(500); r.fader(0, 62);
+  eq("...straight after the change: volume", r.params["0slot:volume"], "1");
+  r.fader(4, 0); r.fader(4, 127); r.fader(4, 20); r.params["0buses:main_send1"] = "100"; r.run(500); r.fader(4, 22);
+  eq("...a send", r.params["0buses:main_send1"], "100");
+  r.fader(5, 0); r.fader(5, 127); r.fader(5, 20); r.params["0buses:main_send2"] = "100"; r.run(500); r.fader(5, 22);
+  eq("...the other send", r.params["0buses:main_send2"], "100");
+  r.fader(6, 0); r.fader(6, 127); r.fader(6, 20); r.params["0slot:pan"] = "0.80"; r.run(500); r.fader(6, 22);
+  eq("...pan", r.params["0slot:pan"], "0.80");
+  r.fader(7, 0); r.fader(7, 127); r.fader(7, 20); r.globals["master_fx:filter"] = "0.800"; r.run(500); r.fader(7, 22);
+  eq("...the master filter", r.globals["master_fx:filter"], "0.800");
+  r.midi(0xB6, 63, 127); r.fader(5, 0); r.fader(5, 127); r.fader(5, 20); r.globals["send2:return"] = "100"; r.run(500); r.fader(5, 22); r.midi(0xB6, 63, 0);
+  eq("...a return", r.globals["send2:return"], "100");
+  r.params["0slot:pan"] = "0"; r.run(5000);
   r.fader(6, 0); r.fader(6, 64); eq("pan rests on its centre", Number(r.params["0slot:pan"]), 0);
   r.fader(4, 0); r.fader(4, 127); eq("fader 5: the slots Send A", r.params["0buses:main_send1"], "127");
   r.midi(0xB6, 63, 127); r.fader(4, 0); r.fader(4, 127); r.midi(0xB6, 63, 0);

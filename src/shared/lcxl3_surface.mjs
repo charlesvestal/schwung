@@ -58,6 +58,10 @@ export const RESTATE_MS = 250;
  * module, page or shape, and even then one part a tick (see JOBS). */
 export const POLL_MS = 100;
 export const MIXER_REFRESH_MS = 125;
+/* A fader that has rested this long re-reads the value it drives before it
+ * moves it: the Mixer's own round of re-reads takes ~3.4 s, and a level changed
+ * elsewhere inside that time was overwritten with the fader's position. */
+export const FADER_REST_MS = 300;
 /* The controller re-reads only ITS page, so at rest it visits each row. */
 export const ROW_VISIT_MS = 500;
 /* A Shift whose release was lost would leave every knob dead. */
@@ -367,9 +371,10 @@ export function createLcxl3Surface(io) {
     /* ---- faders: pickup ---- */
 
     /* prev: where the fader physically is. written: what it last set, so a
-     * value moved by anything else lets go of it. */
+     * value moved by anything else lets go of it. readAt: when it last moved
+     * with its value known. */
     const faders = [];
-    for (let i = 0; i < lc.FADERS; i++) faders.push({ id: "", live: false, prev: null, written: null, pending: null });
+    for (let i = 0; i < lc.FADERS; i++) faders.push({ id: "", live: false, prev: null, written: null, pending: null, readAt: -Infinity });
 
     function faderTarget(i) {
         const s = focus.slot, S = "S" + (s + 1) + " ";
@@ -392,9 +397,11 @@ export function createLcxl3Surface(io) {
         writer.text(cc, 0, !waiting ? "Mixer" : f.prev < at ? "Move fader up" : "Move fader down");
     }
 
-    function moveFader(i, value) {
-        const f = faders[i], tg = faderTarget(i), pos = value / 127, at = mixer.fraction(tg.enc, tg.alt);
-        const prev = f.prev;
+    function moveFader(i, value, t) {
+        const f = faders[i], tg = faderTarget(i), pos = value / 127;
+        if (f.id !== idOf(tg) || t - f.readAt >= FADER_REST_MS) mixer.refresh(tg.enc, tg.alt);
+        const at = mixer.fraction(tg.enc, tg.alt), prev = f.prev;
+        if (at !== null) f.readAt = t;      /* a failed read is asked again */
         f.prev = pos;
         hot = lc.FADER_CC + i;
         if (at !== null) {
@@ -422,10 +429,8 @@ export function createLcxl3Surface(io) {
         } else if (mixer && cc >= lc.BTN_BOTTOM_CC && cc < lc.BTN_BOTTOM_CC + 8) {
             const i = cc - lc.BTN_BOTTOM_CC, s = i % 4, solo = i >= 4;
             mixer.push(s, solo);
+            /* Solos add up: slot:soloed leaves the other slots' alone. */
             const tr = mixer.tracks[s];
-            /* Solo is exclusive in the shim; the model hears of the others only
-             * on its slow re-read. */
-            if (solo && tr.soloed) mixer.tracks.forEach((x, k) => { if (k !== s) x.soloed = false; });
             overlay("Mixer", "Slot " + (s + 1), solo ? (tr.soloed ? "Solo on" : "Solo off") : tr.muted ? "Muted" : "Unmuted");
             redraw("buttons");
         }
@@ -536,7 +541,7 @@ export function createLcxl3Surface(io) {
         if (mixer) {
             if (!mixerLoaded) { mixer.load(); mixerLoaded = true; }
             else if (t - mixedAt >= MIXER_REFRESH_MS) { mixedAt = t; mixer.refreshNext(); }
-            faders.forEach((f, i) => { if (f.pending !== null) { const v = f.pending; f.pending = null; moveFader(i, v); } });
+            faders.forEach((f, i) => { if (f.pending !== null) { const v = f.pending; f.pending = null; moveFader(i, v, t); } });
         }
         if (t - polledAt >= POLL_MS) { polledAt = t; poll(); }
         for (const j of jobs) { jobs.delete(j); JOBS[j](); break; }
