@@ -2,7 +2,11 @@
  * Schwung Plugin API v1
  *
  * Stable ABI for DSP modules loaded by the host runtime.
- * Modules are .so files loaded via dlopen() and must export move_plugin_init_v1().
+ * Modules are .so files loaded via dlopen(). Export move_plugin_init_v2(): it is
+ * required for Signal Chain and recommended everywhere else. The v1 entry point,
+ * move_plugin_init_v1(), is deprecated and kept only for old modules.
+ * Audio FX and MIDI FX have their own headers: audio_fx_api_v2.h and
+ * midi_fx_api_v1.h.
  *
  * ===========================================================================
  * THREADING CONTRACT — READ THIS FIRST
@@ -392,7 +396,7 @@ typedef struct plugin_api_v1 {
 } plugin_api_v1_t;
 
 /*
- * Plugin entry point - must be exported by all plugins
+ * v1 entry point (deprecated). New modules export move_plugin_init_v2, below.
  *
  * host: pointer to host API struct (valid for plugin lifetime)
  * Returns: pointer to plugin API struct (must remain valid until on_unload)
