@@ -39,7 +39,7 @@ import { abbrev4 } from "./e16_view.mjs";
 import { createMixer } from "./e16_mixer.mjs";
 import { SHIFT_TAP_MS, TURN_IDLE_MS, ATOMIC_MAX_PACKETS, createSysexAssembler, createPresence,
          createFocus, createBinding, createKnobFeel } from "./surface_core.mjs";
-import { NAV_MAP, NAV_KNOBS, NAV_HOLD_MS, screenLabels } from "./layout_common.mjs";
+import { NAV_MAP, NAV_KNOBS, NAV_HOLD_MS, moduleNameFor, screenLabels } from "./layout_common.mjs";
 import { createMapLayout } from "./layout_map.mjs";
 import { createKnobsLayout } from "./layout_knobs.mjs";
 import { createCustomLayout, customSeams, NAV_CUSTOM } from "./layout_custom.mjs";
@@ -316,7 +316,8 @@ export function createEc4Surface(io) {
 
     /* ---- the focus and its controller: every surface's (surface_core) ---- */
     const focus = createFocus({ chainOf, followFocusOf });
-    const binding = createBinding({ makeController, focus });
+    const binding = createBinding({ makeController, focus,
+                                    moduleOf: () => moduleNameFor(chainOf(), focus.slot, focus.component) });
     const feel = createKnobFeel({ pulsesPerDetentOf });
     const { metaOf } = binding;
     const mixer = o.mixer ? createMixer(o.mixer) : null;
