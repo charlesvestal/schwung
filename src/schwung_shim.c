@@ -43,6 +43,7 @@
 #include "host/speaker_eq.h"
 #include "host/display_pull.h"
 #include "host/e16_claim.h"
+#include "host/lcxl3_claim.h"
 #include "host/cc_claim.h"
 #include "host/surface_live_shm.h"
 #include "host/audio_live_shm.h"
@@ -9072,18 +9073,24 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
          * the events this walk had already taken. Splitting them is a surface
          * whose screen works and whose encoders do nothing.
          */
-        if (!overtake_mode && cable == 0x02 && shadow_control &&
-            shadow_control->external_surface) {
+        if (!overtake_mode && shadow_control &&
+            surface_cable_ok(shadow_control->external_surface, cable)) {
             uint8_t st = hw_midi[j + 1];
             uint8_t e_d1 = hw_midi[j + 2];
             uint8_t e_d2 = hw_midi[j + 3];
+            /* Always published as cable 2: shadow_ui hands any other cable to
+             * onMidiMessageInternal, where a knob on the LCXL3's second port
+             * would be read as one of Move's own buttons. */
+            const uint8_t e_head = (uint8_t)(0x20 | cin);
             if (cin >= 0x04 && cin <= 0x07) {
                 /* The ACK. NO swallow: a chain slot declaring
                  * capabilities.wants_sysex must still receive this -- the
                  * surface is one consumer of inbound SysEx, not its owner. */
-                shadow_ui_midi_publish(hw_midi[j], st, e_d1, e_d2);
-            } else if (e16_claims_msg(1, st, e_d1)) {
-                shadow_ui_midi_publish(hw_midi[j], st, e_d1, e_d2);
+                shadow_ui_midi_publish(e_head, st, e_d1, e_d2);
+            } else if (shadow_control->external_surface == SURFACE_CLAIM_LCXL3
+                           ? lcxl3_claims_msg(1, st, e_d1)
+                           : e16_claims_msg(1, st, e_d1)) {
+                shadow_ui_midi_publish(e_head, st, e_d1, e_d2);
                 /* BOTH BUFFERS. `continue` alone skips only OUR dispatch and
                  * leaves the event in the mailbox Move reads, which is how a
                  * claimed message gets consumed by us and played by Move at

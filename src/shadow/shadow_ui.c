@@ -3304,7 +3304,8 @@ static JSValue js_host_external_surface(JSContext *ctx, JSValueConst this_val,
     if (argc < 1 || !shadow_control) return JS_FALSE;
     int val = 0;
     JS_ToInt32(ctx, &val, argv[0]);
-    val = val ? 1 : 0;
+    /* 0 none, 1 the E16 / EC4 map, 2 the LCXL3's (lcxl3_claim.h). */
+    val = (val == 2) ? 2 : (val ? 1 : 0);
     if (shadow_control->external_surface == (uint8_t)val) return JS_TRUE;
     shadow_control->external_surface = (uint8_t)val;
     shadow_ui_log_line(val ? "shadow_ui: external_surface ON"

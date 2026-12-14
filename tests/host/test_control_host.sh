@@ -151,7 +151,7 @@ import { SET_STATE_COPY_EXCLUDE } from './src/shadow/set_state_copy.mjs';
 process.exit(SET_STATE_COPY_EXCLUDE.includes('controls.json') ? 1 : 0);
 " || { echo "FAIL: set duplication does not copy controls.json"; exit 1; }
 # The surface OWN writes go through the muted path, never straight to setSlotParam.
-[ "$(grep -c 'setParam: (key, value) => surfaceSetParam(focus.slot, key, value),' "$UI")" = 2 ] \
+[ "$(grep -c 'setParam: (key, value) => surfaceSetParam(focus.slot, key, value),' "$UI")" = 3 ] \
   || { echo "FAIL: a surface page controller writes around the learn mute"; exit 1; }
 grep -q 'try { controlHost.observeWrite(slot, key, value); } catch (e) {}' "$UI" \
   || { echo "FAIL: setSlotParam does not offer writes to the learn broker"; exit 1; }
