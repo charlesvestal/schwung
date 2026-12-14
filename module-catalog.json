@@ -2975,7 +2975,7 @@
     {
       "id": "moonivibe",
       "name": "MooniVibe",
-      "description": "Stereo phase shifter with swappable circuit parts: four lamp-swept all-pass stages with substitutable capacitors, lamps, drive resistors and clipping diodes.",
+      "description": "description": "Four-voice analogue polysynth: two oscillators with triangle wavefolders, plus a sub oscillator an octave below osc 1 and noise. One resonant lowpass ladder filter per voice with its own contour and key tracking, and six modulation slots routing any source to cutoff, resonance, pitch, pulse width, fold and VCA, with per-key pressure as a source.",
       "author": "Moongriffin",
       "component_type": "audio_fx",
       "subcategory": "modulation",
