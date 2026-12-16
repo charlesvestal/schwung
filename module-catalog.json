@@ -2983,6 +2983,19 @@
       "default_branch": "main",
       "asset_name": "moonivibe-module.tar.gz",
       "min_host_version": "1.7.3"
+    },
+    {
+      "id": "efos",
+      "name": "EFOS Terminal",
+      "description": "Generative drum, bass and synth instrument with 8 tracks, its own sequencer, sends and performance pages.",
+      "author": "episodesfromouterspace",
+      "component_type": "overtake",
+      "subcategory": "sequencer",
+      "tags": ["drums", "generative", "euclidean"],
+      "github_repo": "episodesfromouterspace/efos-terminal",
+      "default_branch": "main",
+      "asset_name": "efos-module.tar.gz",
+      "min_host_version": "1.4.0"
     }
   ]
 }
