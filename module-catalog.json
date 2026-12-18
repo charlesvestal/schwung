@@ -3047,6 +3047,18 @@
       "default_branch": "main",
       "asset_name": "moonivibe-module.tar.gz",
       "min_host_version": "1.7.3"
+    },
+    {
+      "id": "fivefold",
+      "name": "5Fold",
+      "description": "West coast wavefolder modeled on the Buchla 259: five folding cells in parallel, with input drive, symmetry, a clean low band and a tone filter. Light on CPU.",
+      "author": "legsmechanical",
+      "component_type": "audio_fx",
+      "subcategory": "distortion-saturation",
+      "github_repo": "legsmechanical/schwung-fivefold",
+      "default_branch": "main",
+      "asset_name": "fivefold-module.tar.gz",
+      "min_host_version": "1.5.0"
     }
   ]
 }
