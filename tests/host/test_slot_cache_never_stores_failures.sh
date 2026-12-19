@@ -38,10 +38,14 @@ let answer = null;
  * the good read is still warm, the stall call returns from cache without ever
  * calling getSlotParam, and the failure path is never exercised -- which let a
  * "cache failures again" mutation survive the first version of this test. */
+/* The retry back-off is capped at the TTL, so with TTL 0 it never holds a
+ * read back either; tests/host/test_slot_cache_backs_off_failed_reads.sh owns
+ * the back-off itself. */
 const make = (ttl) => new Function(
   "slotParamCache", "SLOT_PARAM_CACHE_TTL_MS", "getSlotParam",
+  "slotParamRetry", "SLOT_PARAM_RETRY_MIN_MS",
   body + "\nreturn getSlotParamCached;"
-)(store, ttl === undefined ? 0 : ttl, () => answer);
+)(store, ttl === undefined ? 0 : ttl, () => answer, {}, 50);
 
 /* A good read is cached. */
 store = {}; answer = "granny";
