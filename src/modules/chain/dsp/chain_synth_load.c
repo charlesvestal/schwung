@@ -43,6 +43,7 @@
 #endif
 #include "chain_internal.h"
 #include "host/split_voices_parse.h"
+#include "host/host_version.h"
 
 typedef void (*render_split_fn_t)(void *, int16_t *const *, int, int16_t *, int);
 
@@ -138,6 +139,24 @@ static void synth_stage(chain_instance_t *inst, const char *module_name_in,
                 }
             }
             closedir(sgd);
+        }
+    }
+
+    /* A module that needs a newer Schwung is refused BEFORE dlopen: its
+     * missing host exports would fail the dlopen or crash create_instance.
+     * Named with no instance, like the overflow case below, so the slot
+     * keeps the module's name and the UI shows why it is silent (#643). */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_module_needs_newer_host(synth_path, need, sizeof(need),
+                                            have, sizeof(have))) {
+            snprintf(msg, sizeof(msg), "Synth %s needs Schwung %s (running %s): not loaded",
+                     module_name, need, have);
+            v2_chain_log(inst, msg);
+            strncpy(st->module, module_name, MAX_NAME_LEN - 1);
+            snprintf(st->load_error, sizeof(st->load_error), "Needs Schwung %s", need);
+            st->has_module = 1;
+            return;
         }
     }
 

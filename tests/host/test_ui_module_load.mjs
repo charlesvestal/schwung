@@ -79,6 +79,8 @@ function harness() {
         externalSurfaceMidi() { c.surfaceCalls++; }, surfaceCalls: 0,
         dispatchCanvasMidi: () => false, needsRedraw: false,
         paramShimsInstalled: false,
+        /* The min_host_version refusal (#643): no module here declares one. */
+        refuseIfNeedsHost: () => false, moduleDirHostNeed: () => '',
     };
     c.loadUiModule = (load, path) => loadUiModule(load, path, c);
     c.shadow_load_ui_module = c.host_load_ui_module = () => {

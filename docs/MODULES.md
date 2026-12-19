@@ -41,10 +41,15 @@ src/modules/your-module/
 ```
 
 Required fields: `id`, `name`, `version`, `api_version`
-Optional fields: `description`, `author`, `ui`, `ui_chain`, `dsp`, `defaults`, `capabilities`, `abbrev`
+Optional fields: `description`, `author`, `ui`, `ui_chain`, `dsp`, `defaults`, `capabilities`, `abbrev`, `min_host_version`
 
 **Notes:**
 - `api_version`: Use `2` for new modules (supports multiple instances, required for Signal Chain)
+- `min_host_version`: the oldest Schwung this release runs on, e.g. `"1.10.0"`. Top level only. Set it when the module starts using a host feature from a specific release. It travels with the module, so it is checked on every install path and at load:
+  - **Install** (schwung-manager): catalog, GitHub URL and tarball upload all refuse a module that needs a newer Schwung, after unpacking and before anything is replaced, so a refused update keeps the installed version. If the catalog entry also has `min_host_version`, both are checked.
+  - **Load** (host): the module stays listed as `<name> (needs X)` in the slot, Master FX, Tools and overtake lists; picking it shows "Update Schwung" instead of loading. The native loaders (synth, audio FX, MIDI FX, bus and Master/send FX, overtake DSP, standalone host) refuse it before `dlopen` and log `needs Schwung X (running Y)`. A slot restored at boot with such a synth shows `Needs Schwung X` as its load error. This covers side-loads and host downgrades.
+  - A missing or unreadable `host/version.txt` refuses nothing.
+  - Hosts before this feature ignore the field.
 - `abbrev`: Short display name (3-6 chars) for Shadow UI slot display (e.g., "SF2", "Dexed", "CLAP")
 - `module.json` is parsed by a minimal JSON reader. Use double quotes for keys, lowercase `true`/`false`, and avoid comments.
 - Keep `module.json` reasonably small (the loader caps it at 8KB).

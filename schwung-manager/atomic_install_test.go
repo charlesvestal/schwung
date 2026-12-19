@@ -152,7 +152,8 @@ func TestNoInPlaceInstallLeft(t *testing.T) {
 			t.Errorf("in-place install is back: %s", bad)
 		}
 	}
-	if n := strings.Count(s, "installTreeAtomically(") + strings.Count(s, "extractTarballAtomically("); n < 4 {
+	if n := strings.Count(s, "installTreeAtomically(") + strings.Count(s, "extractTarballAtomically(") +
+		strings.Count(s, "extractTarballAtomicallyChecked("); n < 4 {
 		t.Errorf("expected all four install paths to go through the atomic helpers, found %d calls", n)
 	}
 }

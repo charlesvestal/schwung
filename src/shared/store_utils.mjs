@@ -5,6 +5,7 @@
  * Used by both the Module Store UI and Shadow UI store picker.
  */
 import { compareNames } from './name_sort.mjs';
+import { compareVersions } from './host_compat.mjs';
 
 import * as std from 'std';
 import * as os from 'os';
@@ -28,19 +29,9 @@ export const CATEGORIES = [
     { id: 'tool', name: 'Tools' }
 ];
 
-/* Compare semver versions: returns 1 if a > b, -1 if a < b, 0 if equal */
-export function compareVersions(a, b) {
-    const partsA = a.split('.').map(n => parseInt(n, 10) || 0);
-    const partsB = b.split('.').map(n => parseInt(n, 10) || 0);
-
-    for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
-        const numA = partsA[i] || 0;
-        const numB = partsB[i] || 0;
-        if (numA > numB) return 1;
-        if (numA < numB) return -1;
-    }
-    return 0;
-}
+/* Version comparison lives in host_compat.mjs, shared with the shadow UI's
+ * min_host_version check, so there is one JS comparator. */
+export { compareVersions };
 
 /* Check if version a is newer than version b */
 export function isNewerVersion(a, b) {

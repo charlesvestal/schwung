@@ -25,6 +25,7 @@ import {
 } from '/data/UserData/schwung/shared/screen_reader.mjs';
 import { declaresStandalone } from '/data/UserData/schwung/shared/tool_launch.mjs';
 import { compareNames } from '/data/UserData/schwung/shared/name_sort.mjs';
+import { moduleNeedsHost, needsHostLabel } from '/data/UserData/schwung/shared/host_compat.mjs';
 
 /* ---- Helpers ------------------------------------------------------------ */
 
@@ -60,6 +61,12 @@ export function scanForToolModules() {
 
     debugLog("scanForToolModules starting");
 
+    /* A tool needing a newer Schwung stays listed, named "(needs X)";
+     * launchToolConfirmed refuses it (#643). */
+    let hostVersion = "";
+    try { hostVersion = std.loadFile("/data/UserData/schwung/host/version.txt") || ""; }
+    catch (e) { hostVersion = ""; }
+
     try {
         const entries = os.readdir(TOOLS_DIR) || [];
         const dirList = entries[0];
@@ -79,9 +86,12 @@ export function scanForToolModules() {
                 const standalone = declaresStandalone(json);
                 if (json.component_type === "tool" && (json.tool_config || standalone) && !json.hidden) {
                     debugLog("FOUND tool: " + json.name);
+                    const need = moduleNeedsHost(json, hostVersion);
                     result.push({
                         id: json.id || entry,
-                        name: json.name || entry,
+                        name: needsHostLabel(json.name || entry, need),
+                        plainName: json.name || entry,
+                        needsHost: need,
                         path: dirPath,
                         tool_config: json.tool_config || null,
                         capabilities: json.capabilities || null,
