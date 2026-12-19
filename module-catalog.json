@@ -3063,7 +3063,7 @@
     {
       "id": "tinykaraoke",
       "name": "TinyKaraoke",
-      "description": "MP3+G karaoke player with lyrics on screen and a live vocal chain: pitch tune, harmony, echo, reverb, vocoder and a speaker-mode feedback guard",
+      "description": "Karaoke player with lyrics on screen and a live vocal chain. Plays MP3+G, UltraStar and MIDI karaoke songs, sings through pitch tune, harmony, echo and reverb, and has a speaker mode that guards against feedback. Guests can queue songs from their phones.",
       "author": "fleshinachair",
       "component_type": "overtake",
       "subcategory": "performance-fx",
@@ -3076,7 +3076,7 @@
       "default_branch": "main",
       "asset_name": "TinyKaraoke.tar.gz",
       "min_host_version": "1.10.0",
-      "requires": "Karaoke songs in MP3+G format (import them from the browser remote, or place them in the module's songs/ folder)"
+      "requires": "Karaoke songs: MP3+G, UltraStar, or MIDI karaoke with a General MIDI soundfont. Import them from the browser page, or put them in the module's songs/ folder."
     }
   ]
 }
