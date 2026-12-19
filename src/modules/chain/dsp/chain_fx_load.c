@@ -178,7 +178,7 @@ static void fx_detach(chain_instance_t *inst, int slot, fx_retire_t *old)
     inst->fx_is_v2[slot] = 0;
     inst->fx_on_midi[slot] = NULL;
     inst->fx_param_counts[slot] = 0;
-    inst->mod_param_refresh_ms_fx[slot] = 0;
+    inst->mod_param_refresh_fx[slot] = (chain_param_refresh_t){0};
     inst->current_fx_modules[slot][0] = '\0';
     inst->fx_ui_hierarchy[slot][0] = '\0';
     inst->fx_bypassed[slot] = 0;
@@ -218,7 +218,7 @@ static int fx_commit(chain_instance_t *inst, int slot, fx_stage_t *st, fx_retire
     inst->fx_ui_hierarchy[slot] = st->hierarchy;
     st->hierarchy = h;
     inst->fx_param_counts[slot] = st->param_count;
-    inst->mod_param_refresh_ms_fx[slot] = 0;
+    inst->mod_param_refresh_fx[slot] = (chain_param_refresh_t){0};
     inst->fx_requires_continuous[slot] = st->requires_continuous;
     inst->fx_child_keys[slot] = st->child_keys;
     if (slot >= inst->fx_count) inst->fx_count = slot + 1;
@@ -435,7 +435,7 @@ static void mfx_detach(chain_instance_t *inst, int slot, fx_retire_t *old)
     inst->midi_fx_instances[slot] = NULL;
     inst->current_midi_fx_modules[slot][0] = '\0';
     inst->midi_fx_param_counts[slot] = 0;
-    inst->mod_param_refresh_ms_midi_fx[slot] = 0;
+    inst->mod_param_refresh_midi_fx[slot] = (chain_param_refresh_t){0};
     inst->midi_fx_ui_hierarchy[slot][0] = '\0';
     inst->midi_fx_pre_capable[slot] = 0;
     inst->midi_fx_wants_sysex[slot] = 0;
@@ -466,7 +466,7 @@ static int mfx_commit(chain_instance_t *inst, int slot, mfx_stage_t *st, fx_reti
     inst->midi_fx_handles[slot] = st->handle;
     inst->midi_fx_plugins[slot] = st->api;
     inst->midi_fx_instances[slot] = st->instance;
-    inst->mod_param_refresh_ms_midi_fx[slot] = 0;
+    inst->mod_param_refresh_midi_fx[slot] = (chain_param_refresh_t){0};
     strncpy(inst->current_midi_fx_modules[slot], st->module, MAX_NAME_LEN - 1);
     inst->current_midi_fx_modules[slot][MAX_NAME_LEN - 1] = '\0';
     chain_param_info_t *p = inst->midi_fx_params[slot];

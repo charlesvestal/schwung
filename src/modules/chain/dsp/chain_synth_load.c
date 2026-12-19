@@ -337,7 +337,7 @@ static void synth_detach(chain_instance_t *inst, synth_retire_t *old)
     inst->current_synth_module[0] = '\0';
     inst->synth_param_count = 0;
     chain_child_keys_load(&inst->synth_child_keys, NULL);
-    inst->mod_param_refresh_ms_synth = 0;
+    inst->mod_param_refresh_synth = (chain_param_refresh_t){0};
     inst->synth_default_forward_channel = -1;
     inst->synth_consumes_line_input = 0;
     inst->synth_requires_continuous = 0;
@@ -373,7 +373,7 @@ static void synth_install(chain_instance_t *inst, const synth_stage_t *st,
     memcpy(inst->synth_params, params, sizeof(chain_param_info_t) * (size_t)st->param_count);
     inst->synth_param_count = st->param_count;
     inst->synth_child_keys = st->child_keys;
-    inst->mod_param_refresh_ms_synth = 0;
+    inst->mod_param_refresh_synth = (chain_param_refresh_t){0};
     inst->synth_default_forward_channel = st->default_fwd;
     inst->synth_consumes_line_input = st->consumes_line_input;
     inst->synth_requires_continuous = st->requires_continuous;
