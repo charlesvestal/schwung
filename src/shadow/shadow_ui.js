@@ -51,7 +51,7 @@ import { decodeDelta } from '/data/UserData/schwung/shared/input_filter.mjs';
 import { compareNames } from '/data/UserData/schwung/shared/name_sort.mjs';
 import { createTextScroller, fitScrollWindow } from '/data/UserData/schwung/shared/text_scroll.mjs';
 import { isComponentParamKey } from '/data/UserData/schwung/shared/component_key.mjs';
-import { songMixState, songMixParamValue } from '/data/UserData/schwung/shared/song_mix.mjs';
+import { songMixState, songMixParamValue, songOutsideSolo } from '/data/UserData/schwung/shared/song_mix.mjs';
 /* The knob-grid chrome's footer rule row, which the chain editor's slot
  * indicator column stops above. The header/footer/list DRAWING that used to be
  * imported here went to chain_editor_chrome.mjs, so both editors do it once. */
@@ -387,6 +387,18 @@ import {
 const TRACK_CC_START = MoveRow4;  // CC 40
 const TRACK_CC_END = MoveRow1;    // CC 43
 const SHADOW_UI_SLOTS = 4;
+
+/* The slot a Track button CC addresses, or -1. On a set with more than 4
+ * tracks Move scrolls a 4-track window in Session view: button k selects Move
+ * track window + k, and only tracks below 4 have a slot. The shim tracks the
+ * window (src/host/track_window.h). */
+function trackButtonSlot(cc) {
+    const k = TRACK_CC_END - cc;
+    if (k < 0 || k > 3) return -1;
+    const w = (typeof shadow_get_track_window === "function") ? (shadow_get_track_window() | 0) : 0;
+    const slot = w + k;
+    return slot < SHADOW_UI_SLOTS ? slot : -1;
+}
 
 /* UI flags from shim (must match SHADOW_UI_FLAG_* in shim) */
 const SHADOW_UI_FLAG_JUMP_TO_SLOT = 0x01;
@@ -10441,17 +10453,22 @@ function loadRnboGraphFromDir(dir) {
  * the live half). At a set change Move has just loaded this set's Song.abl, so
  * the file IS Move's state: push all four slots in one write. Anything short
  * of a whole answer -- no file yet (a brand-new set), unparseable, fewer than
- * four tracks -- leaves the per-set saved state as it is. */
+ * four tracks -- leaves the per-set saved state as it is. A solo on a track
+ * past 4 goes as its own flag, and is cleared when the file gives no
+ * answer, since it is never saved and must not outlive the set it came from. */
 function syncSlotMixFromSong(uuid, setName) {
     if (!uuid || !setName) return;
     /* The live model already took Move's mixer at the set-load edge; Song.abl
      * is only the last save. This read remains for a firmware it cannot resolve. */
     if (moveModelOwnsMix()) return;
     const path = "/data/UserData/UserLibrary/Sets/" + uuid + "/" + setName + "/Song.abl";
+    let outside = 0;
     try {
         const raw = host_read_file(path);
         if (!raw) return;
-        const state = songMixState(JSON.parse(raw));
+        const song = JSON.parse(raw);
+        outside = songOutsideSolo(song);
+        const state = songMixState(song);
         if (!state) {
             debugLog("SET_CHANGED: Song.abl gave no whole mute/solo answer; keeping saved state");
             return;
@@ -10461,6 +10478,8 @@ function syncSlotMixFromSong(uuid, setName) {
         debugLog("SET_CHANGED: slot mute/solo from Move: " + value);
     } catch (e) {
         debugLog("syncSlotMixFromSong error: " + e);
+    } finally {
+        setSlotParamWithTimeout(0, "slot:move_outside_solo", String(outside), 500);
     }
 }
 
@@ -31538,12 +31557,13 @@ globalThis.onMidiMessageInternal = function(data) {
                 needsRedraw = true;
                 return;
             }
-            /* Track buttons: CC 43=Track 1 (slot 0), CC 40=Track 4 (slot 3).
+            /* Track buttons: CC 43 = top, mapped through Move's track window
+             * (trackButtonSlot); a track with no slot is ignored.
              * Chain-edit only — an overlay has no chain slot; swallow so a stray
              * track press can't flip it into chain-edit co-run. */
             if (d1 >= 40 && d1 <= 43 && d2 > 0 && coRunWants(CORUN_GRP_TRACK_BUTTONS)) {
                 if (corunOverlayId != null) { needsRedraw = true; return; }
-                const _slot = 43 - d1;
+                const _slot = trackButtonSlot(d1);
                 if (_slot >= 0 && _slot < SHADOW_UI_SLOTS && _slot !== coRunChainEditSlot) {
                     coRunChainEditSlot = _slot;
                     selectedSlot = _slot;
@@ -31822,10 +31842,11 @@ globalThis.onMidiMessageInternal = function(data) {
             return;
         }
 
-        /* Handle track button CCs (40-43) for slot selection
-         * Track 1 (top) = CC 43 → slot 0, Track 4 (bottom) = CC 40 → slot 3 */
+        /* Handle track button CCs (40-43) for slot selection.
+         * CC 43 is the top button; trackButtonSlot() applies Move's track
+         * window, so a button on track 5-8 selects nothing. */
         if (d1 >= TRACK_CC_START && d1 <= TRACK_CC_END && d2 > 0) {
-            const slotIndex = TRACK_CC_END - d1;
+            const slotIndex = trackButtonSlot(d1);
             if (slotIndex >= 0 && slotIndex < SHADOW_UI_SLOTS) {
                 selectedSlot = slotIndex;
                 updateFocusedSlot(slotIndex);

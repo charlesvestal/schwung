@@ -49,6 +49,9 @@
 #define MOVE_INFO_VERSION   1
 #define MOVE_INFO_SHM_NAME  "/schwung-move-info"
 #define MOVE_INFO_MAGIC     "MOVEINF"
+/* Tracks 1-4 only. Tracks past 4, in a set that has them, are not reported
+ * here (the layout is fixed), and while one of them is selected
+ * `selected_track` is -1. */
 #define MOVE_INFO_TRACKS    4
 
 typedef struct {
@@ -72,7 +75,7 @@ typedef struct {
     uint8_t  midi_clock_sync; /* Move follows external MIDI clock: 0/1, 255 unknown */
     uint8_t  input_monitoring; /* audio input monitoring: 0/1, 255 unknown */
     int8_t   root_note;     /* 0 = C .. 11 = B; -1 unknown */
-    int8_t   selected_track; /* 0..3; -1 unknown */
+    int8_t   selected_track; /* 0..3; -1 unknown, or a track past 4 */
     int8_t   global_quant;  /* launch quantization, raw; -1 unknown (see global_quant_name) */
     uint8_t  ts_upper, ts_lower; /* time signature; 0 unknown */
     uint8_t  _pad[2];

@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cmath>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -320,6 +321,37 @@ struct SlotPublisher {
     bool was_active = false;
 };
 
+/* Per-channel level meter: what Move actually publishes on each channel,
+ * measured where it arrives, before the shim touches it. Armed by
+ * /data/UserData/schwung/la_level_on, off by default; one INFO line per
+ * second. Answers "is track N silent because Move sends silence, or because
+ * we drop it?" without a capture.
+ *
+ * Index = ring index (0-7 = tracks 1-8, LINK_AUDIO_IN_MAIN_IDX = Main), so it
+ * is fed from the same slot index the ring writer uses. Main is only metered
+ * if something subscribes to it, which nothing does today. Callback side is
+ * relaxed atomics only: it runs on Link's audio thread. */
+static std::atomic<uint64_t> g_lvl_sq[LINK_AUDIO_IN_SLOT_COUNT];
+static std::atomic<uint64_t> g_lvl_n[LINK_AUDIO_IN_SLOT_COUNT];
+static std::atomic<int> g_lvl_peak[LINK_AUDIO_IN_SLOT_COUNT];
+static std::atomic<bool> g_lvl_on{false};
+static inline void la_level_note(int idx, const int16_t *s, size_t frames, size_t chans)
+{
+    if (idx < 0 || idx >= LINK_AUDIO_IN_SLOT_COUNT || !s ||
+        !g_lvl_on.load(std::memory_order_relaxed)) return;
+    uint64_t sq = 0; int pk = 0; size_t n = frames * chans;
+    for (size_t i = 0; i < n; i++) {
+        int v = s[i];
+        sq += (uint64_t)(v * v);
+        if (v < 0) v = -v;
+        if (v > pk) pk = v;
+    }
+    g_lvl_sq[idx].fetch_add(sq, std::memory_order_relaxed);
+    g_lvl_n[idx].fetch_add(n, std::memory_order_relaxed);
+    int cur = g_lvl_peak[idx].load(std::memory_order_relaxed);
+    while (pk > cur && !g_lvl_peak[idx].compare_exchange_weak(cur, pk)) {}
+}
+
 int main()
 {
     std::signal(SIGTERM, signal_handler);
@@ -466,6 +498,28 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         tick++;
 
+        /* Level meter report, once a second (100 ticks x 10 ms). Keys are
+         * track numbers 1-8, and "Main". A channel that delivered nothing
+         * in the second is left out. */
+        if (tick % 100 == 0) {
+            bool on = access("/data/UserData/schwung/la_level_on", F_OK) == 0;
+            if (on && g_lvl_on.load()) {
+                char line[512]; int off = 0;
+                for (int i = 0; i < LINK_AUDIO_IN_SLOT_COUNT; i++) {
+                    uint64_t n = g_lvl_n[i].exchange(0), sq = g_lvl_sq[i].exchange(0);
+                    int pk = g_lvl_peak[i].exchange(0);
+                    if (!n || off >= (int)sizeof(line)) continue;
+                    double rms = sqrt((double)sq / (double)n);
+                    if (i == LINK_AUDIO_IN_MAIN_IDX)
+                        off += snprintf(line + off, sizeof(line) - off, " Main:%.0f/%d", rms, pk);
+                    else
+                        off += snprintf(line + off, sizeof(line) - off, " %d:%.0f/%d", i + 1, rms, pk);
+                }
+                LOG_INFO(LINK_SUB_LOG_SOURCE, "lvl rms/peak per track:%s", off ? line : " (none)");
+            }
+            g_lvl_on.store(on);
+        }
+
         /* Poll for tempo-override requests (set-change on device). */
         {
             struct stat st;
@@ -537,7 +591,7 @@ int main()
 
             for (const auto& pc : pending) {
                 /* Skip Move's Main mix: the shim rebuilds Move's output from
-                 * per-track slots 0-3 and never consumes Main. Subscribing to
+                 * the per-track rings 0-7 and never consumes Main. Subscribing to
                  * Main still forces Move to publish it on its Audio Worker
                  * threads every frame — measurable CPU on Move for zero
                  * benefit to us. Observed 2026-04-24: Main's ring overran
@@ -590,6 +644,7 @@ int main()
                             [slot_idx_cap, in_shm_cap](ableton::LinkAudioSource::BufferHandle h) {
                                 g_buffers_received.fetch_add(1, std::memory_order_relaxed);
                                 link_cb_note_delivery(slot_idx_cap);
+                                la_level_note(slot_idx_cap, h.samples, h.info.numFrames, h.info.numChannels);
 
                                 const size_t num_frames   = h.info.numFrames;
                                 const size_t num_channels = h.info.numChannels;
@@ -611,9 +666,11 @@ int main()
                         /* Non-Move channel (e.g. ME-Ack loopback) — keep the
                          * original no-op so we don't regress the session /
                          * peer-announcement keepalive path. */
+                        int lvl_idx = (pc.name == "Main") ? LINK_AUDIO_IN_MAIN_IDX : -1;
                         sources.emplace_back(link, pc.id,
-                            [](ableton::LinkAudioSource::BufferHandle) {
+                            [lvl_idx](ableton::LinkAudioSource::BufferHandle h) {
                                 g_buffers_received.fetch_add(1, std::memory_order_relaxed);
+                                la_level_note(lvl_idx, h.samples, h.info.numFrames, h.info.numChannels);
                             });
                     }
                     LOG_INFO(LINK_SUB_LOG_SOURCE, "subscription OK");

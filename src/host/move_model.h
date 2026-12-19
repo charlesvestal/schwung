@@ -43,7 +43,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MM_TRACKS 4
+/* Move sets have at least 4 tracks; up to MM_MAX_TRACKS are read.
+ * Only tracks 0-3 map to Schwung slots: a consumer that turns a track index
+ * into a slot index must bound it by SHADOW_CHAIN_INSTANCES, not by this. */
+#define MM_MIN_TRACKS 4
+#define MM_MAX_TRACKS 8
 #define MM_SLOTS  8
 
 typedef struct {
@@ -87,11 +91,13 @@ typedef struct {
      * WHICH pad is selected out of the document; this only says the track
      * has pads at all -- what the step menu needs to trust the pad LED. */
     int       drum_rack;
+    uint64_t  obj_id;        /* flip object id of the Track: the doc gate's input */
 } mm_track_t;
 
 typedef struct {
     int      valid;          /* the document was resolved and read */
-    uint64_t doc_id;         /* hash of the four track object ids: new on every set load */
+    uint64_t doc_id;         /* hash of every track's object id: new on every set load */
+    int      n_tracks;       /* MM_MIN_TRACKS..MM_MAX_TRACKS; 0 when not valid */
     uint32_t doc_gen;        /* bumps when doc_id changes -- the set-load edge */
     int      clock_valid;    /* playing/song_beats are known (build-pinned) */
     int      playing;
@@ -105,7 +111,7 @@ typedef struct {
      * Chance): 2.2+, or 2.1.5-2.1.10b1 with its hidden flag turned on.
      * Decided once per boot from the firmware image -- native_chance.h. */
     uint8_t  native_chance;
-    int      selected_track; /* 0..3, or -1 */
+    int      selected_track; /* 0..n_tracks-1, or -1 */
     /* MASTER VOLUME -- the volume knob: Song.mOutputMixerDevice's
      * OutputMixerParameters.mVolume, in dB, -70 (the knob's bottom) .. 0.
      * Measured 2026-09-29 by sampling while the knob was swept. Replaces
@@ -121,7 +127,7 @@ typedef struct {
     int      root_note;      /* Song.mRootNote, 0 = C .. 11; -1 unknown */
     char     scale[24];      /* Song.mScale, Move's own name ("Major"); "" unknown */
     int      global_quant;   /* Song.mGlobalQuantization, LaunchQuantization raw; -1 unknown */
-    mm_track_t track[MM_TRACKS];
+    mm_track_t track[MM_MAX_TRACKS];   /* [n_tracks..] are zero */
     /* MOVE'S UNDO STACK -- flip's History<HistoryStoreMemory>, read in place.
      * A step is its list node (nodes never move) plus its transaction number
      * (a squash that rewrote the top in place still changes it). 0 = none.
@@ -203,6 +209,55 @@ int move_model_edited_notes(int previous, const mm_note_t **notes, mm_clip_ref_t
  * hold still -- a tempo moving under Link made every pair disagree and the
  * model never published again. 1 = consistent. */
 int mm_pair_consistent(const move_model_t *a, const move_model_t *b);
+
+/* THE NEW-DOCUMENT GATE. A set load swaps Move's track list over ~180 ms by
+ * inserting the new tracks before removing the old: a 4-track set was seen
+ * as 8 and then 12 entries mid-swap. With 4..8 tracks legal, an 8-entry
+ * hybrid of two 4-track sets has a legal count, so the count alone cannot
+ * reject it. A NEW document (doc_id differs from the published one) is
+ * published only after the same ordered track-id list was read on
+ * consecutive walks spanning at least MM_DOC_SETTLE_MS. The published
+ * document publishes at once, as before. Pure: tests/host drives it. */
+#define MM_DOC_SETTLE_MS 250
+typedef struct {
+    int      n;                       /* candidate list length; 0 = none */
+    uint64_t ids[MM_MAX_TRACKS];
+    uint64_t first_ms;                /* when the candidate was first read */
+} mm_doc_gate_t;
+
+static inline int mm_track_count_ok(int n) { return n >= MM_MIN_TRACKS && n <= MM_MAX_TRACKS; }
+
+static inline void mm_doc_gate_reset(mm_doc_gate_t *g) { g->n = 0; }
+
+/* One successful walk. `pub_doc_id` is the published document's (0 = none
+ * yet). Returns 1 when the walk may publish. */
+static inline int mm_doc_gate(mm_doc_gate_t *g, uint64_t pub_doc_id, uint64_t doc_id,
+                              const uint64_t *ids, int n, uint64_t now_ms)
+{
+    if (!mm_track_count_ok(n)) { g->n = 0; return 0; }
+    if (pub_doc_id && doc_id == pub_doc_id) { g->n = 0; return 1; }
+    int same = g->n == n;
+    for (int t = 0; same && t < n; t++) same = g->ids[t] == ids[t];
+    if (!same) {
+        g->n = n;
+        for (int t = 0; t < n; t++) g->ids[t] = ids[t];
+        g->first_ms = now_ms;
+        return 0;
+    }
+    return now_ms - g->first_ms >= MM_DOC_SETTLE_MS;
+}
+
+/* THE READER'S PACE: ms to sleep before the next tick, given how many walks
+ * in a row have failed. 20 ms normally and through a short run of failures
+ * (a set load fails for ~180 ms), then doubling to 1 s, so a set the reader
+ * cannot read does not cost a core's percent forever. */
+static inline unsigned mm_reader_delay_ms(unsigned fail_streak)
+{
+    if (fail_streak < 10) return 20;
+    unsigned d = 20;
+    for (unsigned k = 10; k <= fail_streak && d < 1000; k++) d *= 2;
+    return d > 1000 ? 1000 : d;
+}
 
 /* LaunchQuantization's name for a raw value, from the firmware's own enum
  * table ("bar", "sixteenth", ...); NULL when unknown. Runtime half only. */

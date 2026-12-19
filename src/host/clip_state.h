@@ -241,9 +241,17 @@ typedef struct {
      * by design, so without this a rejected event is indistinguishable from
      * no event at all. */
     int      last_ui_mode;
+    /* Session view's track window (shadow_control_t.track_window): pad row r
+     * shows Move track track_window + r. 0 on a 4-track set. The caller sets
+     * it before each clip_state_on_led(); reset makes it 0. Only tracks below
+     * CLIP_TRACKS (the slot tracks) are kept. A slot track scrolled out of
+     * view gets no LED updates until it scrolls back. */
+    int      track_window;
 } clip_state_t;
 
-/* Map a pad note to (track, slot). Returns 0 if the note is not a grid pad. */
+/* Map a pad note to (ROW, slot): the row is the track only while the track
+ * window is 0 (clip_state_t.track_window). Returns 0 if the note is not a
+ * grid pad. */
 int clip_pad_decode(int note, int *out_track, int *out_slot);
 
 void clip_state_reset(clip_state_t *st);

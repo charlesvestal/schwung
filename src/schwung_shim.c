@@ -51,6 +51,7 @@
 #include "host/ui_midi_ring.h"
 #include "host/shadow_midi_inject_writer.h"
 #include "host/move_ui_mode_label.h"
+#include "host/track_window.h"
 #include "host/shadow_test_stream.h"
 #include "host/shadow_metronome.h"
 #include "host/shadow_chain_types.h"
@@ -75,6 +76,7 @@
 #include "host/shadow_link_audio.h"
 #include "host/child_signals.h"
 #include "host/link_audio_conceal.h"
+#include "host/la_extra_tracks.h"
 #include "host/align_capture.h"
 
 /* Defined further down with the other shim globals; used from the mixer,
@@ -596,8 +598,16 @@ static void shim_wake_slot(int slot) {
 
 /* Forward declarations */
 
-/* Track button hold state for volume sync: -1 = none held, 0-3 = track 1-4 */
+/* Track button hold state for volume sync: the held button's SLOT, or -1 when
+ * none is held or its Move track has no slot (tracks 5-8). */
 static volatile int shadow_held_track = -1;
+/* The held Track BUTTON (0 = top), slot or not: -1 = none. */
+static volatile int shadow_held_track_button = -1;
+
+/* Which Move track each Track button selects on a set with more than 4
+ * tracks (track_window.h). SPI thread only. */
+static track_window_t g_track_window = { 0, 0, 0, -1, 0, 0, 0, 0 };
+static void track_window_publish(void);
 
 /* Selected slot for Shift+Knob routing: 0-3, persists even when shadow UI is off */
 static volatile int shadow_selected_slot = 0;
@@ -724,17 +734,16 @@ int sd_bus_start(sd_bus *bus)
 /* Update track button hold state from MIDI (called from ioctl hook) */
 static void shadow_update_held_track(uint8_t cc, int pressed)
 {
-    /* Track buttons are CCs 40-43, but in reverse order:
-     * CC 43 = Track 1 → slot 0
-     * CC 42 = Track 2 → slot 1
-     * CC 41 = Track 3 → slot 2
-     * CC 40 = Track 4 → slot 3 */
+    /* Track buttons are CCs 40-43, top to bottom CC 43..40. Button k selects
+     * Move track window + k, which has a slot only if it is below 4. */
     if (cc >= 40 && cc <= 43) {
-        int slot = 43 - cc;  /* Reverse: CC43→0, CC42→1, CC41→2, CC40→3 */
+        int k = 43 - cc;
         int old_held = shadow_held_track;
         if (pressed) {
-            shadow_held_track = slot;
-        } else if (shadow_held_track == slot) {
+            shadow_held_track_button = k;
+            shadow_held_track = tw_slot_for_button(&g_track_window, k, SHADOW_CHAIN_INSTANCES);
+        } else if (shadow_held_track_button == k) {
+            shadow_held_track_button = -1;
             shadow_held_track = -1;
         }
         /* Log state changes */
@@ -745,6 +754,12 @@ static void shadow_update_held_track(uint8_t cc, int pressed)
             shadow_log(msg);
         }
     }
+}
+
+static void track_window_publish(void)
+{
+    if (shadow_control && shadow_control->track_window != (uint8_t)g_track_window.w)
+        shadow_control->track_window = (uint8_t)g_track_window.w;
 }
 
 /* Shadow-UI trigger gating.
@@ -761,8 +776,11 @@ static void shadow_update_held_track(uint8_t cc, int pressed)
 
 #define LONG_PRESS_MS 500
 
+/* The long-press arrays below are indexed by BUTTON (0 = top), not slot. */
 static struct timespec track_press_time[4];
 static uint8_t track_longpress_pending[4];
+/* The slot the press addressed, fixed at the press: -1 = a track with no slot. */
+static int8_t track_press_slot[4] = { -1, -1, -1, -1 };
 
 /* WHY A GESTURE DID NOT FIRE, readable from the worker's clip_state.json.
  *
@@ -2122,7 +2140,7 @@ static void shadow_inprocess_render_to_buffer(void) {
                 /* Step chance's A:B clock, from the same model snapshot. */
                 if (shadow_chain_set_clip_pass)
                     shadow_chain_set_clip_pass(shadow_chain_slots[s].instance,
-                                               (lane_ok && s < MM_TRACKS)
+                                               (lane_ok && s < SHADOW_CHAIN_INSTANCES)
                                                    ? shadow_slot_clip_pass_last[s] : -1);
 
                 /* THE KILL SWITCH, pushed on change like everything else
@@ -2910,6 +2928,12 @@ static void shadow_inprocess_mix_from_buffer(void) {
     int32_t la_acc[FRAMES_PER_BLOCK * 2];
     int la_cache_valid[SHADOW_CHAIN_INSTANCES];
     memset(la_cache_valid, 0, sizeof(la_cache_valid));
+    /* Move's tracks 5 and up (if the set has them): no slot, summed in dry. */
+    enum { LA_EXTRA = LINK_AUDIO_IN_TRACK_COUNT - SHADOW_CHAIN_INSTANCES };
+    _Static_assert(LA_EXTRA > 0 && LA_EXTRA <= LA_EXTRA_TRACKS_MAX,
+                   "tracks past the four slots must fit la_sum_extra_tracks");
+    int16_t la_extra[LA_EXTRA][FRAMES_PER_BLOCK * 2];
+    int la_extra_valid[LA_EXTRA];
     /* Move's native mailbox, kept for the first rebuilt frame after a
      * starve fallback: it is faded out under the tracks' fade-in. */
     int16_t la_native_xfade[FRAMES_PER_BLOCK * 2];
@@ -2933,6 +2957,14 @@ static void shadow_inprocess_mix_from_buffer(void) {
             if (r == LA_READ_REAL) la_real++;
             else if (r == LA_READ_CONCEALED) la_concealed++;
         }
+        /* Tracks 5-8, same reader (conceal, trim, nudge, align). They do NOT
+         * count toward the gate below: on a 4-track set these rings are never
+         * written, and a missing track must not read as a starving one. The
+         * reader returns 0 at once for an inactive ring, touching nothing. */
+        for (int t = 0; t < LA_EXTRA; t++)
+            la_extra_valid[t] = (shim_read_move_channel(SHADOW_CHAIN_INSTANCES + t,
+                                                         la_extra[t],
+                                                         FRAMES_PER_BLOCK) != 0);
         /* Every track starving at once (a Move publisher stall, a set
          * change) is NOT the same as one track starving: Move's own mix is
          * sitting in the mailbox, so after the first concealed block (a
@@ -3224,6 +3256,21 @@ static void shadow_inprocess_mix_from_buffer(void) {
                     ps->write_pos = wp;
                 }
             }
+        }
+
+        /* Tracks 5-8 into the rebuild, dry and at unity. They are also the
+         * Move stem under Move->Schwung -- the only audio no slot owns -- so
+         * slots + Move + send returns still sum to the master. With none of
+         * them present the stem stays INVALID, as before. */
+        {
+            const int16_t *extra_ptrs[LA_EXTRA];
+            for (int t = 0; t < LA_EXTRA; t++) extra_ptrs[t] = la_extra[t];
+            int16_t extra_dry[FRAMES_PER_BLOCK * 2];
+            if (la_sum_extra_tracks(la_acc, shadow_stems_wanted ? extra_dry : NULL,
+                                    extra_ptrs, la_extra_valid, LA_EXTRA,
+                                    FRAMES_PER_BLOCK * 2) &&
+                shadow_stems_wanted)
+                shadow_stem_store(SAMPLER_STEM_MOVE, extra_dry, 1.0f);
         }
 
     }
@@ -3660,9 +3707,11 @@ skip_la_rebuild:
          * so it sums with the slot stems to the master (plus SendA/SendB,
          * which carry what no slot can own).
          *
-         * Under rebuild_from_la this is left INVALID on purpose. Move's tracks
-         * are inside the four slot stems there, and a Move file repeating
-         * them would double every instrument in a stem sum. */
+         * Under rebuild_from_la this tap does not run. Move's tracks 1-4 are
+         * inside the four slot stems there, and a Move file repeating them
+         * would double every instrument in a stem sum. The rebuild writes the
+         * Move stem itself, holding only tracks past 4, and only on a set
+         * that has them (la_sum_extra_tracks). */
         shadow_stem_store(SAMPLER_STEM_MOVE, native_bridge_move_component, inv_mv);
     }
 
@@ -6838,6 +6887,21 @@ static void shim_pre_transfer(void *ctx, uint8_t *shadow, int size)
         {
             float mvm;
             if (move_model_sync_master_volume(&mvm)) shadow_master_volume = mvm;
+            /* The track window follows the model: set loads, the track
+             * count, and the selection after a Track press. */
+            {
+                int tw_n = 0, tw_sel = -1;
+                uint32_t tw_seq = 0;
+                move_model_sync_tracks(&tw_n, &tw_sel, &tw_seq);
+                struct timespec tw_ts;
+                clock_gettime(CLOCK_MONOTONIC, &tw_ts);
+                tw_on_model(&g_track_window, tw_n,
+                            shadow_control ? shadow_control->move_doc_gen : 0);
+                tw_on_selected(&g_track_window, tw_sel, tw_seq,
+                               (uint64_t)tw_ts.tv_sec * 1000u +
+                               (uint64_t)(tw_ts.tv_nsec / 1000000));
+                track_window_publish();
+            }
             const int sel = move_model_sync_take_selected();
             if (sel >= 0 && sel < SHADOW_CHAIN_INSTANCES && sel != shadow_selected_slot) {
                 shadow_selected_slot = sel;
@@ -7207,7 +7271,7 @@ static void shim_pre_transfer(void *ctx, uint8_t *shadow, int size)
          * overlay, not the master volume overlay, and reading one of those
          * sets master volume (mailbox gain) from a bar that means something
          * else entirely. */
-        if (shadow_volume_knob_touched && shadow_held_track < 0 &&
+        if (shadow_volume_knob_touched && shadow_held_track_button < 0 &&
             shadow_pads_held == 0 && shadow_steps_held_mask == 0) {
             if (!volume_capture_active) {
                 volume_capture_active = 1;
@@ -7537,6 +7601,18 @@ pre_done:
     /* === SHADOW UI MIDI OUT (PRE-IOCTL) ===
      * Inject any MIDI from shadow UI into the mailbox before sync.
      * In overtake mode, also clears Move's cable 0 packets when shadow has new data. */
+    /* Move's Up/Down LEDs say where its Session track window is: read them
+     * before the shadow UI's own LED packets are added below. */
+    if (shadow_control && shadow_control->move_ui_mode == MOVE_UI_MODE_SESSION) {
+        const uint8_t *mo = shadow + MIDI_OUT_OFFSET;
+        for (int i = 0; i < HW_MIDI_OUT_SIZE; i += 4) {
+            if (((mo[i] >> 4) & 0x0F) != 0 || (mo[i + 1] & 0xF0) != 0xB0) continue;
+            if (mo[i + 2] == CC_UP || mo[i + 2] == CC_DOWN)
+                tw_on_led(&g_track_window, mo[i + 2], mo[i + 3], 1);
+        }
+        track_window_publish();
+    }
+
     TIME_SECTION_START();
     shadow_clear_move_leds_if_overtake();  /* Free buffer space before inject */
     TIME_SECTION_END(spi_clear_leds_sum, spi_clear_leds_max);
@@ -7716,11 +7792,13 @@ pre_done:
         /* Track buttons */
         for (int i = 0; i < 4; i++) {
             if (track_longpress_pending[i] && !track_longpress_fired[i] &&
+                track_press_slot[i] >= 0 &&
                 !shadow_shift_held && !shadow_volume_knob_touched &&
                 !track_vol_touched_during_press[i] &&
                 long_press_elapsed(&track_press_time[i])) {
                 track_longpress_fired[i] = 1;
                 track_longpress_pending[i] = 0;
+                const int lp_slot = track_press_slot[i];
                 /*
                  * A TRACK LONG-PRESS IS A TOGGLE BETWEEN THE TWO WORLDS.
                  *
@@ -7748,7 +7826,7 @@ pre_done:
                      * lands on the matching slot anyway, because the open
                      * direction below sets it. */
                 } else {
-                    shadow_control->ui_slot = (uint8_t)i;
+                    shadow_control->ui_slot = (uint8_t)lp_slot;
                     shadow_control->ui_flags |= SHADOW_UI_FLAG_JUMP_TO_SLOT;
                     shadow_display_mode = 1;
                     shadow_control->display_mode = 1;
@@ -7773,14 +7851,20 @@ pre_done:
                  * open. Ring order is preserved by the MPSC writer, and the
                  * drain feeds MIDI_IN after filtering, so the three packets
                  * land in sequence. */
-                if (shadow_midi_inject_shm) {
-                    uint8_t cc = (uint8_t)(43 - i);   /* CC43=Track1 ... CC40=Track4 */
+                /* The button for the slot's track in the CURRENT window:
+                 * normally the one held. If the window moved during the
+                 * hold, tap the slot's button without closing the held one;
+                 * if the slot's track is scrolled out of view, tap nothing. */
+                const int retap_cc = tw_cc_for_slot(&g_track_window, lp_slot);
+                if (shadow_midi_inject_shm && retap_cc >= 0) {
+                    uint8_t cc = (uint8_t)retap_cc;
                     uint8_t rel[4] = {0x0B, 0xB0, cc, 0};
                     uint8_t prs[4] = {0x0B, 0xB0, cc, 127};
-                    shadow_midi_inject_push(shadow_midi_inject_shm, rel);
+                    const int own = (retap_cc == 43 - i);
+                    if (own) shadow_midi_inject_push(shadow_midi_inject_shm, rel);
                     shadow_midi_inject_push(shadow_midi_inject_shm, prs);
                     shadow_midi_inject_push(shadow_midi_inject_shm, rel);
-                    track_swallow_release[i] = 1;
+                    if (own) track_swallow_release[i] = 1;
                 }
                 shadow_log(shadow_display_mode
                            ? "Track long-press: opening slot settings (Move track follows)"
@@ -9534,10 +9618,15 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                     int withheld_from_move = 0;
                     shadow_update_held_track(d1, pressed);
 
-                    /* Update selected slot when track is pressed (for Shift+Knob routing)
-                     * Track buttons are reversed: CC43=Track1, CC42=Track2, CC41=Track3, CC40=Track4 */
-                    if (pressed) {
-                        int new_slot = 43 - d1;  /* Reverse: CC43→0, CC42→1, CC41→2, CC40→3 */
+                    /* Button k (CC 43 = top) selects Move track window + k;
+                     * only tracks below 4 have a slot. A press on track 5-8
+                     * is Move's alone: no slot select, mute, jump or switch.
+                     * A slot press updates the selected slot (Shift+Knob
+                     * routing). */
+                    const int track_k = 43 - d1;
+                    const int new_slot = tw_slot_for_button(&g_track_window, track_k,
+                                                            SHADOW_CHAIN_INSTANCES);
+                    if (pressed && new_slot >= 0) {
                         if (new_slot != shadow_selected_slot) {
                             shadow_selected_slot = new_slot;
                             /* Sync to shared memory for shadow UI and Shift+Knob routing */
@@ -9617,18 +9706,19 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                             shadow_control->ui_slot = (uint8_t)new_slot;
                             shadow_control->ui_flags |= SHADOW_UI_FLAG_JUMP_TO_SLOT;
                         }
+                    }
 
-                        /* Shift + Track (without Volume / Mute) while shadow UI is displayed = dismiss shadow UI
-                         * and let the Track CC pass through to Move for native track settings.
-                         * Excluded: Shift+Mute+Track is the solo combo handled above — must not
-                         * also dismiss shadow UI (leaks the Mute release to Move firmware and
-                         * leaves Mute "latched" on the hardware). */
-                        if (shadow_display_mode && shadow_shift_held && !shadow_volume_knob_touched &&
-                            !shadow_mute_held && shadow_control) {
-                            shadow_display_mode = 0;
-                            shadow_control->display_mode = 0;
-                            shadow_log("Shift+Track: dismissing shadow UI");
-                        }
+                    /* Shift + Track (without Volume / Mute) while shadow UI is displayed = dismiss shadow UI
+                     * and let the Track CC pass through to Move for native track settings.
+                     * Any track, slot or not: it is the escape hatch.
+                     * Excluded: Shift+Mute+Track is the solo combo handled above — must not
+                     * also dismiss shadow UI (leaks the Mute release to Move firmware and
+                     * leaves Mute "latched" on the hardware). */
+                    if (pressed && shadow_display_mode && shadow_shift_held &&
+                        !shadow_volume_knob_touched && !shadow_mute_held && shadow_control) {
+                        shadow_display_mode = 0;
+                        shadow_control->display_mode = 0;
+                        shadow_log("Shift+Track: dismissing shadow UI");
                     }
 
                     /* MOVE'S VIEW, INFERRED FROM A PRESS MOVE ACTUALLY GOT.
@@ -9654,9 +9744,25 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                         shadow_control->move_ui_mode = MOVE_UI_MODE_NOTE;
                     }
 
+                    /* A press Move got selects track window + k: once the
+                     * model reports the new selection, it re-anchors the
+                     * window (track_window.h). */
+                    if (pressed && !withheld_from_move) {
+                        uint32_t tw_seq = 0;
+                        move_model_sync_tracks(NULL, NULL, &tw_seq);
+                        struct timespec tw_ts;
+                        clock_gettime(CLOCK_MONOTONIC, &tw_ts);
+                        tw_on_track_press(&g_track_window, track_k, tw_seq,
+                                          (uint64_t)tw_ts.tv_sec * 1000u +
+                                          (uint64_t)(tw_ts.tv_nsec / 1000000));
+                    }
+
                     /* Long-press detection for Track buttons */
                     if (LONG_PRESS_ACTIVE() && shadow_ui_enabled) {
-                        int lp_slot = 43 - d1;
+                        /* Indexed by button. Only a press with a slot arms
+                         * the long-press; a tap on any track still dismisses
+                         * when Keep Schwung is off. */
+                        const int lp_slot = track_k;
                         /* A fired long-press already closed this press for
                          * Move with a synthetic release and tapped the track
                          * on its behalf — the real release must not reach
@@ -9671,6 +9777,7 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                             track_swallow_release[lp_slot] = 0;
                             /* Start long-press timer */
                             clock_gettime(CLOCK_MONOTONIC, &track_press_time[lp_slot]);
+                            track_press_slot[lp_slot] = (int8_t)new_slot;
                             track_longpress_pending[lp_slot] = 1;
                             track_longpress_fired[lp_slot] = 0;
                             track_vol_touched_during_press[lp_slot] =
@@ -10898,6 +11005,23 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
      * shape the hardware delivers, and events already shift between slots
      * across frames, which is why the dedup rings key on content plus
      * timestamp rather than position. */
+    /* Up/Down presses Move is about to get scroll its Session track window.
+     * Read from the buffer Move reads, after every swallow and the inject
+     * drain, so only presses Move acts on count. */
+    if (global_mmap_addr && shadow_control) {
+        const uint8_t *mi = global_mmap_addr + MIDI_IN_OFFSET;
+        const int session = shadow_control->move_ui_mode == MOVE_UI_MODE_SESSION;
+        for (int j = 0; j < SHADOW_MIDI_IN_BYTES; j += 8) {
+            if (((mi[j] >> 4) & 0x0F) != 0 || (mi[j] & 0x0F) != 0x0B) continue;
+            if ((mi[j + 1] & 0xF0) != 0xB0 || mi[j + 3] == 0) continue;
+            if (mi[j + 2] != CC_UP && mi[j + 2] != CC_DOWN) continue;
+            uint32_t ts;
+            memcpy(&ts, &mi[j + 4], sizeof ts);
+            tw_on_arrow(&g_track_window, mi[j + 2], ts, session);
+        }
+        track_window_publish();
+    }
+
     if (global_mmap_addr)
         shadow_midi_in_compact(global_mmap_addr + MIDI_IN_OFFSET);
 

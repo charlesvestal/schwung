@@ -169,6 +169,7 @@ int mm_detect_note_layout(const uint8_t *raw, size_t len)
 
 #if defined(__linux__) && !defined(MOVE_MODEL_PURE_ONLY)
 #include <elf.h>
+#include <sys/stat.h>
 #include "unified_log.h"
 #include "native_chance.h"
 #endif
@@ -321,7 +322,7 @@ int mm_pair_consistent(const move_model_t *a, const move_model_t *b)
     x.tempo = y.tempo = 0;
     x.master_db = y.master_db = 0;
     x.groove = y.groove = 0;
-    for (int t = 0; t < MM_TRACKS; t++) {
+    for (int t = 0; t < MM_MAX_TRACKS; t++) {
         x.track[t].volume = y.track[t].volume = 0;
         x.track[t].pan = y.track[t].pan = 0;
         x.track[t].speaker_value = y.track[t].speaker_value = 0;
@@ -894,8 +895,14 @@ static uint64_t find_history(void)
 
 /* Always written, one line per resolve attempt: the reader's state must never
  * be invisible (unified_log is best-effort and off unless armed). */
+#define STATUS_MAX_BYTES (256 * 1024)
 static void status(const char *fmt, ...)
 {
+    /* Append-only, so keep it bounded: past the cap the file becomes .1
+     * (replacing the older one) and a new one starts. */
+    struct stat st;
+    if (stat(STATUS_PATH, &st) == 0 && st.st_size > STATUS_MAX_BYTES)
+        rename(STATUS_PATH, STATUS_PATH ".1");
     FILE *f = fopen(STATUS_PATH, "a");
     if (!f) return;
     time_t now = time(NULL);
@@ -1112,7 +1119,7 @@ typedef struct {
     uint64_t env_vec[MM_PROBE_ENVS];
     uint64_t env_param[MM_PROBE_ENVS];
 } probe_t;
-static probe_t g_probe_tab[MM_TRACKS][MM_SLOTS];
+static probe_t g_probe_tab[MM_MAX_TRACKS][MM_SLOTS];
 static probe_t g_probe;                    /* the selected track's current clip */
 static uint32_t g_probe_expect;
 static int g_probe_valid;
@@ -1199,13 +1206,13 @@ static int read_clip(uint64_t sc, mm_clip_t *c, int t, int s)
 
 static void derive(move_model_t *m)
 {
-    for (int t = 0; t < MM_TRACKS; t++) {
+    for (int t = 0; t < m->n_tracks && t < MM_MAX_TRACKS; t++) {
         mm_track_t *T = &m->track[t];
         T->muted = T->mixer_valid && T->speaker_value < 0.5;   /* speakerOn: 1 = audible */
         T->soloed = T->mixer_valid && T->solo_value > 0.5;     /* solo-cue */
     }
     m->selected_track = -1;
-    for (int t = 0; t < MM_TRACKS; t++)
+    for (int t = 0; t < m->n_tracks && t < MM_MAX_TRACKS; t++)
         if (m->track[t].selected) { m->selected_track = t; break; }
     m->clock_valid = g_clock_pinned && (m->playing == 0 || m->playing == 1) &&
                      isfinite(m->song_beats) && m->song_beats >= 0 && m->song_beats < 1e7;
@@ -1222,11 +1229,13 @@ static void derive(move_model_t *m)
  * hardware: after some set loads the list holds the old four beside the new
  * four and the new tracks' clips fail to read until the NEXT load. */
 static int g_snap_fail_line, g_snap_nt = -1;
+static int g_snap_bad_count;      /* the last walk's track count was outside 4..8 */
 #define SNAP_FAIL() do { g_snap_fail_line = __LINE__; return -1; } while (0)
 
 static int snapshot(move_model_t *m)
 {
     memset(m, 0, sizeof *m);
+    g_snap_bad_count = 0;
     uint64_t S = g_song;
     if (!song_ok(S)) return -2;                              /* re-find */
     guard(S);                                                /* its vptr */
@@ -1265,19 +1274,23 @@ static int snapshot(move_model_t *m)
         rec(cm + CTRL_PLAYING, PK_INT, 8, &m->playing, 0);
         rec(cm + CTRL_BEATS, PK_F64, 8, &m->song_beats, 0);
     }
-    uint64_t tracks[8];
-    int nt = walk(S + OFF(O_SONG_TRACKS) + OFF(O_TL_TRACKS) + V_WORD, tracks, 8);
-    /* EXACTLY four. A set load swaps the document over ~180 ms by inserting
+    uint64_t tracks[2 * MM_MAX_TRACKS];
+    int nt = walk(S + OFF(O_SONG_TRACKS) + OFF(O_TL_TRACKS) + V_WORD, tracks, 2 * MM_MAX_TRACKS);
+    /* 4..8 tracks. A set load swaps the document over ~180 ms by inserting
      * the new tracks before removing the old -- measured 8 and then 12
-     * elements mid-swap -- and a walk that took the first four of those would
-     * publish a hybrid of two sets. */
-    if (nt != MM_TRACKS) { g_snap_nt = nt; SNAP_FAIL(); }
+     * elements mid-swap. A count outside 4..8 fails here; an 8-entry hybrid
+     * has a legal count and is held back by the reader's doc gate
+     * (mm_doc_gate), which waits for the list to hold still. */
+    g_snap_nt = nt;
+    if (!mm_track_count_ok(nt)) { g_snap_bad_count = 1; SNAP_FAIL(); }
+    m->n_tracks = nt;
     m->doc_id = 1469598103934665603ull;                      /* FNV-1a over the track ids */
     for (int t = 0; t < nt; t++) {
         uint64_t id = rq(tracks[t] + OBJ_ID);
+        m->track[t].obj_id = id;
         for (int b = 0; b < 8; b++) { m->doc_id ^= (id >> (8 * b)) & 0xff; m->doc_id *= 1099511628211ull; }
     }
-    for (int t = 0; t < nt && t < MM_TRACKS; t++) {
+    for (int t = 0; t < nt; t++) {
         mm_track_t *T = &m->track[t];
         T->playing_slot = -1;
         T->color_id = -1; T->type = -1; T->name[0] = 0; T->drum_rack = -1;
@@ -1573,7 +1586,7 @@ static void fmt_line(const move_model_t *m, char *buf, size_t cap)
     size_t o = 0;
     o += (size_t)snprintf(buf + o, cap - o, "%s %7.3f %.1fbpm |", m->clock_valid ? (m->playing ? "PLAY" : "stop") : "?",
                           m->song_beats, m->tempo);
-    for (int t = 0; t < MM_TRACKS && o < cap; t++) {
+    for (int t = 0; t < m->n_tracks && t < MM_MAX_TRACKS && o < cap; t++) {
         const mm_track_t *T = &m->track[t];
         o += (size_t)snprintf(buf + o, cap - o, " T%d%s%s%s m%d", t + 1, T->selected ? "<" : "",
                               T->muted ? " MUTE" : "", T->soloed ? " SOLO" : "", T->mode);
@@ -1594,10 +1607,10 @@ static void write_json(const move_model_t *m)
     if (!f) return;
     fprintf(f, "{\"master_db\":%.3f,\"master_valid\":%d,\"metronome\":%d,", m->master_db, m->master_valid, m->metronome_on);
     fprintf(f, "\"valid\":%d,\"doc_gen\":%u,\"clock_valid\":%d,\"playing\":%d,\"song_beats\":%.4f,\"tempo\":%.3f,"
-               "\"ts\":[%d,%d],\"step_resolution\":%d,\"step_beats\":%.5f,\"step_triplet\":%d,\"selected_track\":%d,\"tracks\":[",
+               "\"ts\":[%d,%d],\"step_resolution\":%d,\"step_beats\":%.5f,\"step_triplet\":%d,\"selected_track\":%d,\"n_tracks\":%d,\"tracks\":[",
             m->valid, m->doc_gen, m->clock_valid, m->playing, m->song_beats, m->tempo, m->ts_upper, m->ts_lower,
-            m->step_resolution, m->step_beats, m->step_triplet, m->selected_track);
-    for (int t = 0; t < MM_TRACKS; t++) {
+            m->step_resolution, m->step_beats, m->step_triplet, m->selected_track, m->n_tracks);
+    for (int t = 0; t < m->n_tracks && t < MM_MAX_TRACKS; t++) {
         const mm_track_t *T = &m->track[t];
         double pos = (T->playing_slot >= 0 && m->clock_valid)
                          ? mm_clip_position(&T->slot[T->playing_slot], T->start_beats, m->song_beats) : -1;
@@ -1679,33 +1692,38 @@ static void *reader_main(void *arg)
 
     static move_model_t prev, a, b, skel;
     memset(&prev, 0, sizeof prev);
-    int diag = 0, torn = 0, refinds = 0, walks = 0, have_plan = 0;
+    int diag = 0, torn = 0, refinds = 0, walks = 0, have_plan = 0, held = 0;
     uint32_t doc_gen = 0;
     unsigned tick = 0;
     double t0 = now_s(), last_json = 0, cpu_t = now_s(), cpu_c = thread_cpu_s(), cpu_pct = 0;
-    unsigned last_pub_tick = 0;
+    uint64_t last_pub_ms = mono_ms();
+    int stall_said = 0;
+    unsigned fail_streak = 0;          /* failed walks in a row: paces the loop */
+    mm_doc_gate_t gate = { 0 };
     for (;; tick++) {
-        usleep(20 * 1000);
+        usleep(mm_reader_delay_ms(fail_streak) * 1000u);
         /* A reader that stops publishing turns the whole model off without a
          * word (every consumer reads it as stale and stands down). Say so once
          * per stall, armed or not: the status file is the always-on channel. */
-        if (tick - last_pub_tick == 250)
-            status("stalled: no publish for ~5 s, torn=%d refind=%d torn_off=%ld snap_fail_line=%d nt=%d",
-                   torn, refinds, g_torn_off, g_snap_fail_line, g_snap_nt);
+        if (!stall_said && mono_ms() - last_pub_ms >= 5000) {
+            stall_said = 1;
+            status("stalled: no publish for ~5 s, torn=%d refind=%d torn_off=%ld snap_fail_line=%d nt=%d held=%d",
+                   torn, refinds, g_torn_off, g_snap_fail_line, g_snap_nt, held);
+        }
         if (tick % 50 == 0) diag = (access(DIAG_FLAG, F_OK) == 0);
         if (tick % 250 == 0 && tick) {            /* the reader's own cost, every ~5 s */
             double tn = now_s(), cn = thread_cpu_s();
             cpu_pct = 100.0 * (cn - cpu_c) / (tn - cpu_t);
             cpu_t = tn; cpu_c = cn;
-            if (diag) status("cpu %.2f%% of a core, walks=%d torn=%d plan=%d spans=%d torn_off=%ld fail_line=%d nt=%d",
-                             cpu_pct, walks, torn, g_nplan, g_nspan, g_torn_off, g_snap_fail_line, g_snap_nt);
+            if (diag) status("cpu %.2f%% of a core, walks=%d torn=%d plan=%d spans=%d torn_off=%ld fail_line=%d nt=%d held=%d",
+                             cpu_pct, walks, torn, g_nplan, g_nspan, g_torn_off, g_snap_fail_line, g_snap_nt, held);
         }
         int ok = 0;
         if (have_plan && tick % 500 != 0) {       /* a full walk every ~10 s regardless */
             int r1 = plan_replay(&skel, &a);
             int r2 = r1 ? r1 : plan_replay(&skel, &b);
             if (r1 == 0 && r2 == 0 && mm_pair_consistent(&a, &b)) ok = 1;
-            else if (r1 == 0 && r2 == 0) { torn++; continue; }
+            else if (r1 == 0 && r2 == 0) { torn++; fail_streak++; continue; }
             else have_plan = 0;                    /* the shape moved: walk now */
         }
         if (ok && g_probe_valid) {                 /* the edited clip, in place */
@@ -1733,10 +1751,20 @@ static void *reader_main(void *arg)
                 else refind_wait = 2;
                 continue;
             }
-            if (ra || snapshot(&b) || !mm_pair_consistent(&a, &b)) { torn++; have_plan = 0; continue; }
+            if (ra || snapshot(&b) || !mm_pair_consistent(&a, &b)) {
+                torn++; have_plan = 0; fail_streak++;
+                if (g_snap_bad_count) mm_doc_gate_reset(&gate);   /* the list is mid-swap */
+                continue;
+            }
             walks++;
             skel = a;
             have_plan = !g_plan_overflow && plan_compile() == 0;
+        }
+        fail_streak = 0;
+        {   /* A new document publishes only once its track list holds still. */
+            uint64_t ids[MM_MAX_TRACKS];
+            for (int t = 0; t < b.n_tracks && t < MM_MAX_TRACKS; t++) ids[t] = b.track[t].obj_id;
+            if (!mm_doc_gate(&gate, prev.doc_id, b.doc_id, ids, b.n_tracks, mono_ms())) { held++; continue; }
         }
         {   /* Move's undo stack: three small reads, every tick. A failed
              * read re-finds the object, at most every ~5 s. */
@@ -1753,7 +1781,8 @@ static void *reader_main(void *arg)
         edited_clip_update(&b);
         int changed = !same_shape(&b, &prev) || prev.valid != b.valid || prev.playing != b.playing;
         publish(&b);
-        last_pub_tick = tick;
+        last_pub_ms = mono_ms();
+        stall_said = 0;
         if (changed && g_listener) g_listener(&b, &prev);
         if (g_tick_hook) g_tick_hook(&b);
         if (changed) atomic_fetch_add(&g_changes, 1);

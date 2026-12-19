@@ -1,5 +1,6 @@
 /* edit_follow.c -- see edit_follow.h. */
 #include "edit_follow.h"
+#include "shadow_constants.h"   /* SHADOW_CHAIN_INSTANCES */
 
 #include <math.h>
 #include <stdio.h>
@@ -112,9 +113,12 @@ static void appeared_pitches(const ef_notes_t *pre, const ef_notes_t *post, char
     }
 }
 
+/* A track's index is also the slot its lane commands go to, so only tracks
+ * with a slot (0-3) are followed: tracks from index 4 up have no
+ * lanes to stash, copy or paste. */
 static const mm_clip_t *clip_of(const move_model_t *m, int t, int s)
 {
-    if (t < 0 || t >= MM_TRACKS || s < 0 || s >= MM_SLOTS) return NULL;
+    if (t < 0 || t >= SHADOW_CHAIN_INSTANCES || s < 0 || s >= MM_SLOTS) return NULL;
     return m->track[t].slot[s].exists ? &m->track[t].slot[s] : NULL;
 }
 
@@ -138,7 +142,7 @@ static void journal_add(const ef_intent_t *in, uint32_t jid, uint32_t post, uint
 /* A journaled clip, wherever Move has it now: by identity on its track. */
 static const mm_clip_t *clip_by_id(const move_model_t *m, int t, uint64_t id)
 {
-    if (t < 0 || t >= MM_TRACKS) return NULL;
+    if (t < 0 || t >= SHADOW_CHAIN_INSTANCES) return NULL;
     for (int s = 0; s < MM_SLOTS; s++)
         if (m->track[t].slot[s].exists && m->track[t].slot[s].clip_id == id) return &m->track[t].slot[s];
     return NULL;
@@ -242,7 +246,7 @@ static int same_content(const mm_clip_t *x, const mm_clip_t *y)
 static void do_clips(const move_model_t *now, const move_model_t *prev, ef_cmd_fn cmd, void *ctx)
 {
     char v[64];
-    for (int t = 0; t < MM_TRACKS; t++) {
+    for (int t = 0; t < SHADOW_CHAIN_INSTANCES; t++) {   /* t is the slot */
         for (int s = 0; s < MM_SLOTS; s++) {
             const mm_clip_t *a = &prev->track[t].slot[s], *b = &now->track[t].slot[s];
             const int gone = a->exists && (!b->exists || b->clip_id != a->clip_id);

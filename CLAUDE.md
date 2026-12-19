@@ -347,6 +347,25 @@ RETRIGGERS it rather than stopping it. Measured 2026-09-13 by injection —
 and only after scanning every other CC and note in 0–127 for it, because the
 one already named in this line was the one not tried.
 
+## Sets with more than 4 tracks
+
+- **A Song.abl edited to add tracks must give each parameter a unique `id`**,
+  or Move refuses the set ("Duplicate object id" in `/var/log/messages`) while
+  still logging "About to load".
+- Session Up/Down (CC 55/54) scroll a 4-row track window **one track per
+  press**, 0..n-4. Track button k selects track `window + k`, and pad row r
+  shows track `window + r`. No model member holds the window, so the shim
+  tracks it (`track_window.h`, `shadow_control_t.track_window`,
+  `shadow_get_track_window()`).
+- **Slots stay on tracks 1-4.** A track button, mute, volume or selection on
+  tracks past 4 has no slot effect. A solo there silences the slots, as Move's
+  global solo does (`shadow_apply_outside_solo`, never saved).
+- Link Audio is post-mute/post-fader, so processing any Move track needs the
+  Move→Schwung rebuild, which now sums tracks 5 and up in dry.
+- The live model reader costs ~5% of a core on a set with 8 tracks, against ~3% on a 4-track set (it reads more clips).
+- `tools/pytest-schwung/tests/test_track_count.py` checks all of this on a
+  device and skips on a set that is not 8 (or 4) tracks.
+
 ## SPI Protocol
 
 `/dev/ablspi0.0`, 768-byte transfers at 20 MHz, mmap'd to 4096.
@@ -554,15 +573,15 @@ Under Link Audio rebuild mode (`rebuild_from_la`), mailbox is composited from pe
 
 ## Link Audio
 
-Move's firmware publishes per-track + master audio over Ableton Link Audio (UDP/IPv6, `chnnlsv` framing). Schwung consumes this so shadow FX can process Move's tracks.
+Move's firmware publishes per-track + master audio over Ableton Link Audio (UDP/IPv6, `chnnlsv` framing). Schwung consumes this so shadow FX can process Move's tracks. Per-track audio is **post-mute and post-fader**.
 
 ```
 Move firmware → link-subscriber sidecar (C++, libs/link)
-              → SHM /schwung-link-in (5-slot SPSC ring: 1-MIDI..4-MIDI, Main)
+              → SHM /schwung-link-in (9 SPSC rings: one per track '<n>-MIDI', up to 8, plus Main)
               → schwung_shim.c link_audio_read_channel_shm → shadow mixer
 ```
 
-Sidecar: `src/host/link_subscriber.cpp`. SHM layout: `link_audio_in_shm_t` in `src/host/link_audio.h`. Sidecar also writes shadow-slot output back as `ME-N` Link Audio channels via `/schwung-pub-audio` → `LinkAudioSink`s.
+Sidecar: `src/host/link_subscriber.cpp`. SHM layout: `link_audio_in_shm_t` in `src/host/link_audio.h`. Tracks 1-4 feed the slots; on a set with more than 4 tracks, tracks 5 and up are summed into the rebuild dry (`la_extra_tracks.h`). A 4-track set never publishes 5-8, and their empty rings are not starvation. Sidecar also writes shadow-slot output back as `ME-N` Link Audio channels via `/schwung-pub-audio` → `LinkAudioSink`s.
 
 The old `sendto()`-hook reception path was deleted when the public `abl_link` audio API landed (2026-03-30). Sidecar is now the only reception path; `src/host/shadow_link_audio.c` is just the SHM reader + capture buffer. See `docs/plans/2026-04-17-link-audio-official-api-migration.md`.
 
@@ -625,7 +644,7 @@ Worse, catch-up was **fighting** the burst: the threshold was a bare `need * 12`
 
 Now 64 blocks (**186 ms**), with `LINK_AUDIO_IN_CATCHUP_SAMPLES` **derived** from the ring (3/4 of it) rather than written beside it, so a resize cannot leave the two disagreeing. This adds no steady-state latency — the consumer sets the pace, taking one block per SPI frame whatever the ring holds, so mean `avail` stays where Move's delivery puts it (~16 ms). It only changes what happens during a burst: absorbed instead of discarded. After: starve, catchup, would_overrun and la_starve_fallback all **zero**, and Move's own `max_gap` fell to 14–32 ms.
 
-**`LINK_AUDIO_IN_SHM_VERSION` must be bumped with any resize** (now 3). The struct grew 32 KB → 128 KB, so a segment left by an older sidecar is not merely stale, it is *too short* for the new mapping — and touching the tail of an undersized mapping is SIGBUS. `magic` and `version` must stay the **first two fields** so the version check itself can be read safely off a short segment. `tests/host/test_link_audio_ring_sizing.sh` pins the margins against the measured numbers, not the constants.
+**`LINK_AUDIO_IN_SHM_VERSION` must be bumped with any resize** (now 4: 9 rings for 8 tracks + Main, 295,604 bytes, up from 164,228 at v3). Each resize grows the struct, so a segment left by an older sidecar is not merely stale, it is *too short* for the new mapping — and touching the tail of an undersized mapping is SIGBUS. `magic` and `version` must stay the **first two fields** so the version check itself can be read safely off a short segment. `tests/host/test_link_audio_ring_sizing.sh` pins the margins against the measured numbers, not the constants.
 
 ### Link Audio packets arrive OUT OF ORDER, and are put back by sequence number
 
@@ -1305,8 +1324,9 @@ because it already went through the same sampler**.
   point — the four slot stems ARE the four tracks, and they sum to the master
   exactly **until a global send carries signal**. A fifth **Move** stem carries
   the mailbox mix for the case Move→Schwung is OFF and there is no split to be
-  had; under Move→Schwung it is left INVALID on purpose, or a stem sum would
-  double every instrument. Stems **6 and 7 are the two send returns**, tapped
+  had. Under Move→Schwung it carries Move's tracks past 4 on a set that has them (no
+  slot owns them) and is INVALID otherwise, or a stem sum would double every
+  instrument. Stems **6 and 7 are the two send returns**, tapped
   post-send-chain at the return level — the identical block `bus_mix_send()`
   adds to the master — because a shared return belongs to no slot and would
   otherwise be in the master file and in none of the stems, silently.

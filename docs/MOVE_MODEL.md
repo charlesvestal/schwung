@@ -137,6 +137,16 @@ hold between Move gestures, as #540 specified. Measured on hardware: slot
 mute/unmute within ~200 ms of the gesture, and Move's exclusive solo handed
 T3 → T4 → none edge for edge.
 
+**A set can have more than 4 tracks** (`CLAUDE.md`, "Sets with more than 4
+tracks"). The reader accepts 4 up to MM_MAX_TRACKS (8) tracks
+(`move_model_t.n_tracks`) and publishes a new document only after the same
+track list held for 250 ms, which rejects the old+new list a set load shows
+mid-swap. Only tracks 1-4 map to slots; a mute, volume or selection on a track past 4
+is dropped. A solo on a track past 4 silences the slots, as Move's own solo
+silences every track that is not soloed (`shadow_apply_outside_solo`, never
+saved). Without a live model, the boot and set-change Song.abl reads give the
+same answer until the model first runs.
+
 It replaces two inferences, which remain ONLY as the fallback on a firmware
 the model cannot resolve (`move_model_sync_active()` gates them): the D-Bus
 `"<name> muted"` text paired with a gesture window (`mute_follow.h`), and the
@@ -165,7 +175,7 @@ and whenever the model is not live.
 **Set changes land in ~10 ms, not ~3 s.** A set load replaces the document:
 the new tracks are inserted before the old are removed, over ~180 ms, and
 Move rewrites `Settings.json`'s `currentSongIndex` within ~12 ms of the swap
-completing. The model's edge (a new hash of the four track ids) runs the
+completing. The model's edge (a new hash of every track id) runs the
 identity poll at once, and the SPI-side consume went from every 500 frames to
 every 16. Measured: press → document edge 0.35 s (Move's own load) → SET_CHANGED
 7 ms later → Schwung switched and aligned 0.6 s after that (its slot reload).
