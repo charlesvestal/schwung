@@ -50,6 +50,11 @@ if [ -n "$body" ]; then
     if [ -n "$filter_line" ] && [ -n "$loop_line" ] && [ "$filter_line" -gt "$loop_line" ]; then
         fail "the channel filter is applied inside/after the dispatch loop, not ahead of it"
     fi
+
+    # The send buses are fed from here too (#680), so they inherit the same
+    # channel filter. A send loop anywhere else would be ungated.
+    printf '%s\n' "$body" | command grep -q 'shadow_send_fx_slots\[' \
+        || fail "shadow_master_fx_forward_midi does not feed the send buses — on_midi FX on a send hear nothing"
 fi
 
 # --- 2. Cable-0 sites carry the pad guard -----------------------------------

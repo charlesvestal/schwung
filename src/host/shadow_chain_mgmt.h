@@ -665,6 +665,8 @@ int shadow_master_fx_count(void);
  * rather than at its callers — see the comment there. */
 extern volatile int master_fx_midi_channel;
 
+/* Feeds every loaded Master FX position AND every loaded send-bus position
+ * (send A, then send B), all behind the master listen channel. */
 void shadow_master_fx_forward_midi(const uint8_t *msg, int len, int source);
 
 /* Does ANY loaded Master FX position capture this note / CC?
