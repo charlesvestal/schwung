@@ -52,6 +52,7 @@
 #include <semaphore.h>
 #include "chain_internal.h"
 #include "host/bus_voice_apply.h"
+#include "host/host_version.h"
 
 /* ============================================================================
  * Small shared helpers
@@ -731,6 +732,17 @@ static int bus_load_fx(chain_instance_t *inst, slot_bus_t *bus, int pos, const c
     char path[MAX_PATH_LEN], dir[MAX_PATH_LEN];
     snprintf(path, sizeof(path), "%s/../audio_fx/%s/%s.so", inst->module_dir, name, name);
     snprintf(dir, sizeof(dir), "%s/../audio_fx/%s", inst->module_dir, name);
+
+    /* min_host_version newer than this host: refuse before dlopen (#643). */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN], msg[256];
+        if (schwung_module_needs_newer_host(dir, need, sizeof(need), have, sizeof(have))) {
+            snprintf(msg, sizeof(msg), "Bus FX %s needs Schwung %s (running %s): not loaded",
+                     name, need, have);
+            v2_chain_log(inst, msg);
+            return -1;
+        }
+    }
 
     void *handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) return -1;

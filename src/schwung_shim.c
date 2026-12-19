@@ -38,6 +38,7 @@
 #endif
 
 #include "host/plugin_api_v1.h"
+#include "host/host_version.h"
 #include "host/audio_fx_api_v2.h"
 #include "host/shadow_constants.h"
 #include "host/speaker_eq.h"
@@ -1776,6 +1777,19 @@ static void shadow_overtake_dsp_load(const char *path) {
 static void overtake_dsp_load_body(void) {
     const char *path = overtake_dsp_pending_path;
     if (!path[0]) return;
+
+    /* min_host_version newer than this host: refuse before dlopen (#643).
+     * The shadow UI refuses the module's UI first; this covers the DSP. */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_dsp_needs_newer_host(path, need, sizeof(need), have, sizeof(have))) {
+            char msg[512];
+            snprintf(msg, sizeof(msg), "Overtake DSP: %s needs Schwung %s (running %s): not loaded",
+                     path, need, have);
+            shadow_log(msg);
+            return;
+        }
+    }
 
     overtake_dsp_handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (!overtake_dsp_handle) {

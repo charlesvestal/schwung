@@ -1730,7 +1730,10 @@ func (app *App) installModuleWithDeps(mod *CatalogModule, seen map[string]bool, 
 	// straight over the live directory, which rewrites a mapped dsp.so at the
 	// same inode (#474; see atomic_install.go).
 	app.logger.Info("extracting module", "id", mod.ID, "dest", categoryDir)
-	replacedNative, err := extractTarballAtomically(tmpPath, categoryDir, false)
+	// The module's own min_host_version is checked on the unpacked copy,
+	// before the rename, so a refused update keeps the installed version.
+	replacedNative, err := extractTarballAtomicallyChecked(tmpPath, categoryDir, false,
+		app.checkStagedModulesHostCompat)
 	if err != nil {
 		app.services.AfterInstall(mod.ID, svcPre, false)
 		return err
@@ -2255,6 +2258,15 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 		}
 		json.Unmarshal(mjData, &mj)
 
+		// Custom installs have no catalog entry, so the module's own
+		// min_host_version is the only guard. Checked before anything moves.
+		if err := app.checkModuleJSONHostCompat(modEntry.Name(), mjData); err != nil {
+			app.logger.Warn("custom install refused", "id", mj.ID, "err", err)
+			http.Redirect(w, r, "/modules?flash_type="+flashError+"&flash="+
+				url.QueryEscape("Install refused: "+err.Error()), http.StatusSeeOther)
+			return
+		}
+
 		componentType := mj.ComponentType
 		if componentType == "" {
 			componentType = mj.Capabilities.ComponentType
@@ -2351,6 +2363,15 @@ func (app *App) handleCustomInstall(w http.ResponseWriter, r *http.Request) {
 			} `json:"capabilities"`
 		}
 		json.Unmarshal(mjData, &mj)
+
+		// Custom installs have no catalog entry, so the module's own
+		// min_host_version is the only guard. Checked before anything moves.
+		if err := app.checkModuleJSONHostCompat(modEntry.Name(), mjData); err != nil {
+			app.logger.Warn("custom install refused", "id", mj.ID, "err", err)
+			http.Redirect(w, r, "/modules?flash_type="+flashError+"&flash="+
+				url.QueryEscape("Install refused: "+err.Error()), http.StatusSeeOther)
+			return
+		}
 
 		componentType := mj.ComponentType
 		if componentType == "" {

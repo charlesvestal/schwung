@@ -99,6 +99,15 @@ func installTreeAtomically(staged, dest string) ([]string, error) {
 // tarArgs are extra tar arguments (e.g. "--strip-components=1", excludes);
 // "-xzf" (or "-xzof" with ownership ignored) is supplied here.
 func extractTarballAtomically(tarPath, dest string, ignoreOwner bool, tarArgs ...string) ([]string, error) {
+	return extractTarballAtomicallyChecked(tarPath, dest, ignoreOwner, nil, tarArgs...)
+}
+
+// extractTarballAtomicallyChecked is extractTarballAtomically with a check run
+// on the unpacked staging directory BEFORE anything is renamed into dest. A
+// check that returns an error leaves dest exactly as it was, so a refused
+// update keeps the previous version in place.
+func extractTarballAtomicallyChecked(tarPath, dest string, ignoreOwner bool,
+	check func(staging string) error, tarArgs ...string) ([]string, error) {
 	if err := os.MkdirAll(dest, 0755); err != nil {
 		return nil, err
 	}
@@ -115,6 +124,11 @@ func extractTarballAtomically(tarPath, dest string, ignoreOwner bool, tarArgs ..
 	args := append([]string{flags, tarPath, "-C", staging}, tarArgs...)
 	if out, err := exec.Command("tar", args...).CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("extracting tarball: %w\noutput: %s", err, out)
+	}
+	if check != nil {
+		if err := check(staging); err != nil {
+			return nil, err
+		}
 	}
 	return installTreeAtomically(staging, dest)
 }
