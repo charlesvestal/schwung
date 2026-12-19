@@ -2438,7 +2438,19 @@ void shadow_master_fx_unload(void) {
  * re-read at shim init. */
 volatile int master_fx_midi_channel = FX_MIDI_CHANNEL_ALL;
 
-/* THE chokepoint for MIDI into Master FX.
+/* THE chokepoint for MIDI into Master FX AND the two send buses.
+ *
+ * The sends are fed here too (#680). They are hosted exactly like Master FX
+ * and every send position resolves `move_audio_fx_on_midi` through the same
+ * fx_slot_load_impl, but nothing ever called it: this loop walked
+ * shadow_master_fx_slots only, so a ducker on a reverb return never heard its
+ * trigger. Feeding them from the chokepoint, rather than from each of its
+ * three callers, gives the sends every rule Master FX already has — the
+ * cable-0 pad guard upstream, and the listen channel below.
+ *
+ * The sends use the MASTER BUS's listen channel. They have no MIDI Ch of
+ * their own: the send settings menu already says so, and the shim serves no
+ * send<N>:midi_channel.
  *
  * The channel filter lives HERE rather than at the call sites on purpose.
  * There are three of them — the shim's cable-0 MIDI_IN scan, and both
@@ -2457,6 +2469,14 @@ void shadow_master_fx_forward_midi(const uint8_t *msg, int len, int source) {
         master_fx_slot_t *s = &shadow_master_fx_slots[i];
         if (s->on_midi && s->instance) {
             s->on_midi(s->instance, msg, len, source);
+        }
+    }
+    for (int sb = 0; sb < SEND_BUSES; sb++) {
+        for (int i = 0; i < SEND_FX_SLOTS; i++) {
+            master_fx_slot_t *s = &shadow_send_fx_slots[sb][i];
+            if (s->on_midi && s->instance) {
+                s->on_midi(s->instance, msg, len, source);
+            }
         }
     }
 }

@@ -1858,6 +1858,10 @@ a port of `chain_reorder.c`.
   note-range guard to the external sites**, where a note number is a pitch.
 - Master FX → Settings → **MIDI Ch** defaults to All, deliberately: any other
   default silently kills every sidechain in the field.
+- **Send-bus FX hear MIDI through the Master FX chokepoint, on Master FX's
+  channel.** `shadow_master_fx_forward_midi` walked Master FX only, so an
+  `on_midi` FX on Send A/B (a ducker on a reverb return) heard nothing (#680).
+  Feed new FX buses from inside that function, never from its callers.
 ### Overtake Modules
 
 Take full UI control in shadow mode. Listed in Tools menu below "Overtake" divider. Set `component_type: "overtake"` to keep the overtake lifecycle (LED clear, ~500 ms init delay, Shift+Vol+Jog-Click exit).
