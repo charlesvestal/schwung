@@ -54,13 +54,15 @@ static inline int lmp_peer_is_host(const char *peer_name, const char *hostname)
     return a[0] != '\0' && strcmp(a, b) == 0;
 }
 
-/* Slot index (0-3) of a Move track channel: "1-MIDI", "2-Audio", ...
- * -1 for anything else, including "Main". */
+/* Ring index (0-7) of a Move track channel: "1-MIDI", "2-Audio", ...
+ * "8-MIDI" (up to 8 tracks). -1 for anything else, including
+ * "Main" and a "9-" that no Move publishes. Indices 0-3 are the tracks that
+ * feed the four shadow slots; 4-7 are mixed in dry by the shim. */
 static inline int lmp_track_slot(const char *channel_name)
 {
     if (!channel_name) return -1;
     char d = channel_name[0];
-    if (d >= '1' && d <= '4' && channel_name[1] == '-') return d - '1';
+    if (d >= '1' && d <= '8' && channel_name[1] == '-') return d - '1';
     return -1;
 }
 

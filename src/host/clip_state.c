@@ -217,6 +217,9 @@ void clip_state_on_led(clip_state_t *st, uint8_t status, uint8_t d1,
 
     int track, slot;
     if (!clip_pad_decode(d1, &track, &slot)) return;
+    /* A set with more than 4 tracks scrolls: the row is a track inside the window. */
+    track += st->track_window > 0 ? st->track_window : 0;
+    if (track >= CLIP_TRACKS) return;
 
     int ch = status & 0x0F;
     int on = (type == 0x90) && d2 > 0;

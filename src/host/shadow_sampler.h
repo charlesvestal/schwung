@@ -75,7 +75,9 @@ typedef struct {
 #define SAMPLER_DURATION_COUNT 6
 #define SAMPLER_CLOCK_STALE_THRESHOLD 200
 #define SAMPLER_SETTINGS_PATH "/data/UserData/schwung/settings.txt"
+#ifndef SAMPLER_SETS_DIR   /* tests point it at a temp dir */
 #define SAMPLER_SETS_DIR "/data/UserData/UserLibrary/Sets"
+#endif
 #define SAMPLER_OVERLAY_DONE_FRAMES 90
 #define SAMPLER_VU_HOLD_DURATION 8
 #define SAMPLER_VU_DECAY_RATE 1500

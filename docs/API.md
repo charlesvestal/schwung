@@ -256,6 +256,8 @@ shadow_get_param(slot, key) / shadow_set_param(slot, key, val)
 shadow_set_param_timeout(ms)
 shadow_get_slots() / shadow_set_focused_slot(slot)
 shadow_get_selected_slot() / shadow_get_ui_slot()
+shadow_get_track_window()      // Move's Session track window: Track button k selects Move
+                              //   track window + k. 0 on a 4-track set; 0..4 on 8 tracks
 shadow_get_display_mode() / shadow_set_display_overlay(mode)
 shadow_get_overlay_state() / shadow_get_overlay_sequence()
 shadow_get_pad_led_snapshot()

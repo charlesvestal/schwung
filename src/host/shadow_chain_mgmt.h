@@ -193,6 +193,13 @@ typedef struct {
 /* Chain slot state */
 extern shadow_chain_slot_t shadow_chain_slots[SHADOW_CHAIN_INSTANCES];
 extern volatile int shadow_solo_count;
+/* A Move track with no slot (5-8) is soloed. Move then silences every track
+ * that is not soloed, so the slots go quiet too. Never saved: it is Move's
+ * state, not the slots'. */
+extern volatile int shadow_outside_solo;
+/* The same fact as Song.abl states it, set at boot and on a set change. It
+ * applies only while the live model is not running (move_model_sync.c). */
+extern volatile int shadow_song_outside_solo;
 extern const char *shadow_chain_default_patches[SHADOW_CHAIN_INSTANCES];
 
 /* Chain DSP plugin state */
@@ -456,7 +463,7 @@ static inline float shadow_slot_volume_eff(int slot) {
 /* Effective volume: combines volume, mute, and solo.
  * Solo wins over mute (matching Ableton/Move behavior). */
 static inline float shadow_effective_volume(int slot) {
-    if (shadow_solo_count > 0) {
+    if (shadow_solo_count > 0 || shadow_outside_solo) {
         return shadow_chain_slots[slot].soloed ? shadow_slot_volume_eff(slot) : 0.0f;
     }
     if (shadow_chain_slots[slot].muted) return 0.0f;
@@ -597,6 +604,7 @@ void shadow_apply_mute(int slot, int is_muted);
 void shadow_apply_volume(int slot, float linear);
 void shadow_toggle_solo(int slot);
 void shadow_apply_solo(int slot, int is_soloed);
+void shadow_apply_outside_solo(int on);
 void shadow_apply_mix_state(const int muted[4], const int soloed[4]);
 /* Worker thread: log the slot mute/solo state if it changed since the last
  * call. The mutators above run on the SPI callback and may not log. */

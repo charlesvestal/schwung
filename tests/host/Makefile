@@ -99,6 +99,9 @@ TARGETS = $(BUILD_DIR)/test_clip_state \
 	$(BUILD_DIR)/test_resample_bridge_mode \
 	$(BUILD_DIR)/test_link_audio_reorder \
 	$(BUILD_DIR)/test_link_move_peer \
+	$(BUILD_DIR)/test_la_extra_tracks \
+	$(BUILD_DIR)/test_track_window \
+	$(BUILD_DIR)/test_outside_solo \
 	$(BUILD_DIR)/test_bridge_silence_dither \
 	$(BUILD_DIR)/test_sampler_stem_path \
 	$(BUILD_DIR)/test_sampler_wav_trim \
@@ -295,7 +298,16 @@ $(BUILD_DIR)/test_bridge_silence_dither: test_bridge_silence_dither.c ../../src/
 $(BUILD_DIR)/test_link_audio_reorder: test_link_audio_reorder.c ../../src/host/link_audio_reorder.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS)
 
-$(BUILD_DIR)/test_link_move_peer: test_link_move_peer.c ../../src/host/link_move_peer.h | $(BUILD_DIR)
+$(BUILD_DIR)/test_link_move_peer: test_link_move_peer.c ../../src/host/link_move_peer.h ../../src/host/link_audio.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS)
+
+$(BUILD_DIR)/test_track_window: test_track_window.c ../../src/host/track_window.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS)
+
+$(BUILD_DIR)/test_outside_solo: test_outside_solo.c ../../src/host/shadow_chain_mgmt.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c | $(BUILD_DIR)
+	$(CC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMOVE_MODEL_PURE_ONLY $(DEPFLAGS) $(INCLUDES) -o $@ test_outside_solo.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c -lm
+
+$(BUILD_DIR)/test_la_extra_tracks: test_la_extra_tracks.c ../../src/host/la_extra_tracks.h ../../src/host/link_audio.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS)
 
 $(BUILD_DIR)/test_sampler_stem_path: test_sampler_stem_path.c ../../src/host/sampler_stem_path.h | $(BUILD_DIR)

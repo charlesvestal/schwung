@@ -11,8 +11,10 @@
  * The C twin is src/host/song_abl_mix.h (boot); this one serves the set-change
  * path, where the UI has the file and JSON.parse to hand.
  *
- * Returns null unless all four tracks answered: a partial answer must not
- * become a partial overwrite of the slots' saved state.
+ * A set has 4 to 8 tracks. Tracks 1-4 feed the slots: songMixState returns
+ * null unless all four answered, since a partial answer must not become a
+ * partial overwrite of the slots' saved state. Tracks 5-8 have no slot, but
+ * Move's solo is global, so a solo there silences the slots: songOutsideSolo.
  */
 
 function boolOf(v) {
@@ -33,6 +35,18 @@ export function songMixState(song) {
         soloed.push(boolOf(mixer["solo-cue"]) ? 1 : 0);
     }
     return { muted, soloed };
+}
+
+/* 1 if a track with no slot (5-8) is soloed, else 0. Anything unreadable is 0:
+ * this flag is never saved, so "no solo" is the safe answer. */
+export function songOutsideSolo(song) {
+    const tracks = song && Array.isArray(song.tracks) ? song.tracks : null;
+    if (!tracks) return 0;
+    for (let i = 4; i < tracks.length && i < 8; i++) {
+        const mixer = tracks[i] && tracks[i].mixer;
+        if (mixer && boolOf(mixer["solo-cue"])) return 1;
+    }
+    return 0;
 }
 
 /* The wire form of `slot:move_mix`: "m0 m1 m2 m3 s0 s1 s2 s3". */

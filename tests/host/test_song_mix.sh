@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 node --input-type=module -e '
-import { songMixState, songMixParamValue } from "./src/shared/song_mix.mjs";
+import { songMixState, songMixParamValue, songOutsideSolo } from "./src/shared/song_mix.mjs";
 let fails = 0;
 const eq = (got, want, what) => {
     if (JSON.stringify(got) !== JSON.stringify(want)) {
@@ -39,6 +39,21 @@ eq(songMixState({}), null, "no tracks");
 eq(songMixState(song(mixer(true, false), mixer(true, false), mixer(true, false))), null, "three tracks");
 eq(songMixState(song(mixer(true, false), mixer(true, false), mixer(undefined, false), mixer(true, false))),
    null, "a track without speakerOn");
+
+/* Sets with 8 tracks: tracks 1-4 feed the slots, a solo on 5-8 is
+ * the outside-solo flag. */
+const on = mixer(true, false);
+const s8 = song(mixer(false, false), on, mixer(true, true), on, mixer(true, true), on, mixer(false, false), on);
+eq(songMixState(s8), { muted: [1,0,0,0], soloed: [0,0,1,0] }, "8 tracks: slots from tracks 1-4");
+eq(songOutsideSolo(s8), 1, "8 tracks: track 5 soloed");
+eq(songOutsideSolo(song(on, on, on, on, on, on, on, mixer({ value: true, presetValue: false }, true))), 1,
+   "8 tracks: track 8 soloed");
+eq(songOutsideSolo(song(on, on, on, mixer(true, true), on, on, on, on)), 0, "8 tracks: only a slot track soloed");
+eq(songOutsideSolo(song(on, on, on, on, on, mixer(true, true))), 1, "6 tracks: track 6 soloed");
+eq(songOutsideSolo(song(on, on, on, mixer(true, true))), 0, "4 tracks: never");
+eq(songOutsideSolo(song(on, on, on, on, on, on, on, on, mixer(true, true))), 0, "a ninth track is not read");
+eq(songOutsideSolo(null), 0, "null");
+eq(songOutsideSolo({ tracks: [on, on, on, on, null] }), 0, "a missing track");
 
 eq(songMixParamValue({ muted: [1,0,0,1], soloed: [0,1,0,0] }), "1 0 0 1 0 1 0 0", "wire form");
 
