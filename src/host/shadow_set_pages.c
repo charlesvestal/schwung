@@ -16,6 +16,8 @@
 #include <errno.h>
 #include <pthread.h>
 #include <time.h>
+#include <pwd.h>
+#include <grp.h>
 
 #include "shadow_set_pages.h"
 #include "child_signals.h"
@@ -57,8 +59,46 @@ static const char *set_page_xattr_names[] = {
 
 static set_pages_host_t host;
 
+static const char *sp_root = "/data/UserData";
+
+/* Test hook: run the swap against a scratch tree. */
+void set_pages_set_root_for_test(const char *root) { sp_root = root; }
+
+static void sp_path(char *out, size_t n, const char *rel)
+{
+    snprintf(out, n, "%s/%s", sp_root, rel);
+}
+
+
+/* The page swap runs from the shim's constructor, before set_pages_init has
+ * given us a logger. Lines logged then are held here and flushed on init. */
+static char sp_early_log[2048];
+
+static void sp_log(const char *msg)
+{
+    if (host.log) {
+        host.log(msg);
+        return;
+    }
+    size_t used = strlen(sp_early_log);
+    if (used + strlen(msg) + 2 < sizeof(sp_early_log)) {
+        strcat(sp_early_log, msg);
+        strcat(sp_early_log, "\n");
+    }
+}
+
 void set_pages_init(const set_pages_host_t *h) {
     host = *h;
+    if (sp_early_log[0] && host.log) {
+        char *line = sp_early_log;
+        char *nl;
+        while ((nl = strchr(line, '\n')) != NULL) {
+            *nl = '\0';
+            if (*line) host.log(line);
+            line = nl + 1;
+        }
+        sp_early_log[0] = '\0';
+    }
 }
 
 /* ============================================================================
@@ -66,18 +106,33 @@ void set_pages_init(const set_pages_host_t *h) {
  * ============================================================================ */
 
 /* Fix file ownership after writing as root */
+/* A direct chown, not a forked `chown`: the page swap runs from the shim's
+ * constructor, before host.run_command exists. */
 static void chown_to_ableton(const char *path) {
-    const char *argv[] = { "chown", "ableton:users", path, NULL };
-    host.run_command(argv);
+    struct passwd *pw = getpwnam("ableton");
+    struct group *gr = getgrnam("users");
+    if (!pw) return;
+    if (chown(path, pw->pw_uid, gr ? gr->gr_gid : pw->pw_gid) != 0) {
+        /* not root (tests) or path gone: ownership is best effort */
+    }
 }
 
 /* Ensure a directory exists, creating it if needed (like mkdir -p) */
+/* mkdir -p in C rather than a forked `mkdir`: the page swap runs from the
+ * shim's constructor, before host.run_command exists. */
 void shadow_ensure_dir(const char *dir) {
     struct stat st;
-    if (stat(dir, &st) != 0) {
-        const char *mkdir_argv[] = { "mkdir", "-p", dir, NULL };
-        host.run_command(mkdir_argv);
+    if (stat(dir, &st) == 0) return;
+    char tmp[512];
+    snprintf(tmp, sizeof(tmp), "%s", dir);
+    for (char *p = tmp + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            mkdir(tmp, 0755);
+            *p = '/';
+        }
     }
+    mkdir(tmp, 0755);
 }
 
 /* Copy a single file from src_path to dst_path. Returns 1 on success. */
@@ -861,7 +916,7 @@ static int set_page_move_dirs(const char *src_dir, const char *dst_dir, int *out
             char msg[512];
             snprintf(msg, sizeof(msg), "SetPage: SKIP collision %s (already exists at dest)",
                      entry->d_name);
-            host.log(msg);
+            sp_log(msg);
             skipped++;
             continue;
         }
@@ -872,7 +927,7 @@ static int set_page_move_dirs(const char *src_dir, const char *dst_dir, int *out
             char msg[512];
             snprintf(msg, sizeof(msg), "SetPage: rename failed %s -> %s: %s",
                      src_path, dst_path, strerror(errno));
-            host.log(msg);
+            sp_log(msg);
         }
     }
     closedir(d);
@@ -883,19 +938,24 @@ static int set_page_move_dirs(const char *src_dir, const char *dst_dir, int *out
 /* Persist current page number to disk */
 static void set_page_persist(int page)
 {
-    shadow_ensure_dir(SET_PAGES_DIR);
-    FILE *f = fopen(SET_PAGES_CURRENT_PATH, "w");
+    char dir[512], path[512];
+    sp_path(dir, sizeof(dir), "schwung/set_pages");
+    sp_path(path, sizeof(path), "schwung/set_pages/current_page.txt");
+    shadow_ensure_dir(dir);
+    FILE *f = fopen(path, "w");
     if (f) {
         fprintf(f, "%d\n", page);
         fclose(f);
-        chown_to_ableton(SET_PAGES_CURRENT_PATH);
+        chown_to_ableton(path);
     }
 }
 
 /* Read current page from disk (returns 0 if not found) */
 int set_page_read_persisted(void)
 {
-    FILE *f = fopen(SET_PAGES_CURRENT_PATH, "r");
+    char path[512];
+    sp_path(path, sizeof(path), "schwung/set_pages/current_page.txt");
+    FILE *f = fopen(path, "r");
     if (!f) return 0;
     int page = 0;
     if (fscanf(f, "%d", &page) != 1) page = 0;
@@ -912,8 +972,11 @@ int set_page_read_persisted(void)
  * the device is restoring them. */
 static int set_page_lock(int wait)
 {
-    shadow_ensure_dir(SET_PAGES_DIR);
-    int fd = open(SET_PAGES_LOCK_PATH, O_CREAT | O_RDWR | O_CLOEXEC, 0666);
+    char dir[512], lock_path[512];
+    sp_path(dir, sizeof(dir), "schwung/set_pages");
+    sp_path(lock_path, sizeof(lock_path), "schwung/.set-pages.lock");
+    shadow_ensure_dir(dir);
+    int fd = open(lock_path, O_CREAT | O_RDWR | O_CLOEXEC, 0666);
     if (fd < 0) return -1;
     for (;;) {
         if (flock(fd, LOCK_EX | (wait ? 0 : LOCK_NB)) == 0) break;
@@ -923,7 +986,7 @@ static int set_page_lock(int wait)
         }
     }
     /* The manager runs as ableton; root creates this file on the first switch. */
-    chown_to_ableton(SET_PAGES_LOCK_PATH);
+    chown_to_ableton(lock_path);
     return fd;
 }
 
@@ -958,7 +1021,8 @@ static void set_page_dbus_fire_and_forget(const char *const argv[])
 /* Update currentSongIndex in Settings.json (simple sed-like in-place edit) */
 static void set_page_update_song_index(int index)
 {
-    const char *path = "/data/UserData/settings/Settings.json";
+    char path[512];
+    sp_path(path, sizeof(path), "settings/Settings.json");
     FILE *f = fopen(path, "r");
     if (!f) return;
 
@@ -997,6 +1061,132 @@ static void set_page_update_song_index(int index)
         }
     }
     free(buf);
+}
+
+/* ============================================================================
+ * Pending switch: the swap runs at the next shim start, after Move has exited
+ * ============================================================================ */
+
+/* Phases, written to the pending file before each step that cannot be redone,
+ * so a power cut mid-swap resumes where it stopped instead of mixing pages. */
+#define SP_PHASE_START    0   /* nothing moved yet */
+#define SP_PHASE_XATTRS   1   /* old page's xattrs saved to its stash */
+#define SP_PHASE_STASHED  2   /* old page's folders moved to its stash */
+
+static int set_page_write_pending(int old_page, int new_page, int phase)
+{
+    char path[512], tmp[512];
+    sp_path(path, sizeof(path), "schwung/set_pages/" SET_PAGES_PENDING_NAME);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return -1;
+    fprintf(f, "%d %d %d\n", old_page, new_page, phase);
+    fflush(f);
+    fsync(fileno(f));
+    fclose(f);
+    if (rename(tmp, path) != 0) return -1;
+    sync();
+    return 0;
+}
+
+static int set_page_read_pending(int *old_page, int *new_page, int *phase)
+{
+    char path[512];
+    sp_path(path, sizeof(path), "schwung/set_pages/" SET_PAGES_PENDING_NAME);
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    int n = fscanf(f, "%d %d %d", old_page, new_page, phase);
+    fclose(f);
+    if (n != 3) return -2;
+    if (*old_page < 0 || *old_page >= SET_PAGES_TOTAL ||
+        *new_page < 0 || *new_page >= SET_PAGES_TOTAL || *old_page == *new_page)
+        return -2;
+    return 0;
+}
+
+/* Move the old page's sets out of Sets/ and the new page's in. Move must not
+ * be running. Returns 0 when the switch is complete. */
+int set_pages_run_swap(int old_page, int new_page, int phase)
+{
+    char sets_dir[512], pages_dir[512], current_stash[512], target_stash[512];
+    char msg[256];
+    sp_path(sets_dir, sizeof(sets_dir), "UserLibrary/Sets");
+    sp_path(pages_dir, sizeof(pages_dir), "schwung/set_pages");
+    snprintf(current_stash, sizeof(current_stash), "%s/page_%d", pages_dir, old_page);
+    snprintf(target_stash, sizeof(target_stash), "%s/page_%d", pages_dir, new_page);
+    shadow_ensure_dir(current_stash);
+    shadow_ensure_dir(target_stash);
+
+    snprintf(msg, sizeof(msg), "SetPage: applying %d -> %d from phase %d, %d sets in Sets/",
+             old_page + 1, new_page + 1, phase, count_uuid_dirs(sets_dir));
+    sp_log(msg);
+
+    if (phase < SP_PHASE_XATTRS) {
+        set_page_save_xattrs(sets_dir, current_stash);
+        if (set_page_write_pending(old_page, new_page, SP_PHASE_XATTRS) != 0) return -1;
+    }
+    if (phase < SP_PHASE_STASHED) {
+        int skipped = 0;
+        int stashed = set_page_move_dirs(sets_dir, current_stash, &skipped);
+        write_manifest(current_stash, old_page);
+        snprintf(msg, sizeof(msg), "SetPage: stashed %d (skipped %d), %d remaining in Sets/",
+                 stashed, skipped, count_uuid_dirs(sets_dir));
+        sp_log(msg);
+        if (count_uuid_dirs(sets_dir) > 0)
+            sp_log("SetPage: WARNING - sets still in Sets/ after stash!");
+        if (set_page_write_pending(old_page, new_page, SP_PHASE_STASHED) != 0) return -1;
+    }
+
+    int skipped = 0;
+    int restored = set_page_move_dirs(target_stash, sets_dir, &skipped);
+    set_page_restore_xattrs(sets_dir, target_stash);
+    set_page_update_song_index(0);
+    set_page_persist(new_page);
+    snprintf(msg, sizeof(msg), "SetPage: restored %d from page_%d (skipped %d), %d now in Sets/",
+             restored, new_page, skipped, count_uuid_dirs(sets_dir));
+    sp_log(msg);
+    return 0;
+}
+
+/* Is this process Move itself? LD_PRELOAD is inherited, so the shim's
+ * constructor also runs in every shell and dbus-send Move spawns. */
+static int sp_is_move_process(void)
+{
+    char exe[256];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n <= 0) return 0;
+    exe[n] = '\0';
+    const char *base = strrchr(exe, '/');
+    base = base ? base + 1 : exe;
+    return strcmp(base, "MoveOriginal") == 0;
+}
+
+int set_pages_apply_pending(void)
+{
+    int old_page, new_page, phase;
+    int r = set_page_read_pending(&old_page, &new_page, &phase);
+    if (r == -1) return 0;            /* nothing pending */
+    char path[512];
+    sp_path(path, sizeof(path), "schwung/set_pages/" SET_PAGES_PENDING_NAME);
+    if (r == -2) {
+        sp_log("SetPage: unreadable pending switch, ignored");
+        unlink(path);
+        return -1;
+    }
+    int lock_fd = set_page_lock(1);
+    int rc = set_pages_run_swap(old_page, new_page, phase);
+    if (rc == 0) {
+        unlink(path);
+        sync();
+    }
+    set_page_unlock(lock_fd);
+    return rc;
+}
+
+void set_pages_apply_pending_switch(void)
+{
+    if (!sp_is_move_process()) return;
+    set_pages_apply_pending();
 }
 
 /* Background thread: does the heavy I/O for page change, then restarts Move */
@@ -1061,83 +1251,41 @@ static void *set_page_change_thread(void *arg)
         host.log(msg);
     }
 
-    /* 2. Save xattrs for current sets */
-    char current_stash[512];
-    snprintf(current_stash, sizeof(current_stash), SET_PAGES_DIR "/page_%d", old_page);
-    shadow_ensure_dir(current_stash);
-    set_page_save_xattrs(SAMPLER_SETS_DIR, current_stash);
-
-    /* Pre-flight inventory */
-    int pre_count = count_uuid_dirs(SAMPLER_SETS_DIR);
+    /* 2. Record the switch. The folders are NOT moved here: Move is still
+     * running, and it saves its open song on SIGTERM (and ~10 s after a
+     * load) to whichever folder now sits at that song's slot. Swapping
+     * first let it write the old page's song into the new page's set at
+     * the same slot (#764). The swap runs when the shim next starts, before
+     * Move reads Sets/ -- see set_pages_apply_pending_switch(). */
+    if (set_page_write_pending(old_page, new_page, SP_PHASE_START) != 0) {
+        host.log("SetPage: could not write pending switch; switch aborted");
+        set_page_current = old_page;
+        set_page_loading = 0;
+        set_page_unlock(lock_fd);
+        set_page_change_in_flight = 0;
+        return NULL;
+    }
     {
         char msg[128];
-        snprintf(msg, sizeof(msg), "SetPage: pre-flight: %d sets in Sets/", pre_count);
-        host.log(msg);
-    }
-
-    /* 3. Move current sets to stash */
-    int stash_skipped = 0;
-    int stashed = set_page_move_dirs(SAMPLER_SETS_DIR, current_stash, &stash_skipped);
-
-    /* Post-stash inventory */
-    {
-        int remaining = count_uuid_dirs(SAMPLER_SETS_DIR);
-        char msg[256];
-        snprintf(msg, sizeof(msg), "SetPage: stashed %d (skipped %d), %d remaining in Sets/",
-                 stashed, stash_skipped, remaining);
-        host.log(msg);
-        if (remaining > 0) {
-            host.log("SetPage: WARNING - sets still in Sets/ after stash!");
-        }
-    }
-
-    /* Write recovery manifest for the stash */
-    write_manifest(current_stash, old_page);
-
-    /* 4. Move target page sets from stash to Sets/ */
-    char target_stash[512];
-    snprintf(target_stash, sizeof(target_stash), SET_PAGES_DIR "/page_%d", new_page);
-    shadow_ensure_dir(target_stash);
-    int restore_skipped = 0;
-    int restored = set_page_move_dirs(target_stash, SAMPLER_SETS_DIR, &restore_skipped);
-
-    /* Post-restore inventory */
-    {
-        int now_in_sets = count_uuid_dirs(SAMPLER_SETS_DIR);
-        char msg[256];
-        snprintf(msg, sizeof(msg), "SetPage: restored %d from page_%d (skipped %d), %d now in Sets/",
-                 restored, new_page, restore_skipped, now_in_sets);
-        host.log(msg);
-    }
-
-    /* 5. Restore xattrs for target page */
-    set_page_restore_xattrs(SAMPLER_SETS_DIR, target_stash);
-
-    /* 6. Update currentSongIndex to 0 so Move loads the first set on new page */
-    set_page_update_song_index(0);
-
-    /* 7. Persist page number */
-    set_page_persist(new_page);
-
-    {
-        char msg[128];
-        snprintf(msg, sizeof(msg), "SetPage: now on page %d (%d sets restored), restarting Move",
-                 new_page + 1, restored);
+        snprintf(msg, sizeof(msg), "SetPage: page %d -> %d pending, restarting Move",
+                 old_page + 1, new_page + 1);
         host.log(msg);
     }
 
     /* 8. Save shadow state before restart */
     host.save_state();
 
-    /* The page is on disk and Move is about to restart; the manager can read
-     * the new state from here. Release before restart so a waiting request
-     * isn't left holding the lock across the process kill. */
+    /* The switch is recorded and Move is about to restart. The manager
+     * refuses to save while the pending file exists. Release before restart
+     * so a waiting request isn't left holding the lock across the kill. */
     set_page_unlock(lock_fd);
 
     /* 9. Trigger restart via the existing mechanism */
     host.log("SetPage: triggering restart");
     system("/data/UserData/schwung/restart-move.sh");
-    set_page_change_in_flight = 0;
+    /* Leave set_page_change_in_flight set: this process is about to be
+     * killed, and a second press before then would start a switch from a
+     * page that is not yet on disk. */
 
     return NULL;
 }
