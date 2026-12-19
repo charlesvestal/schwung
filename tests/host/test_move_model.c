@@ -507,6 +507,40 @@ static void test_pair_consistent(void)
     CHECK(mm_pair_consistent(&a, &b) == 0);      /* a set load mid-read is a tear */
 }
 
+/* ONE READ PER TICK (mm_tick_pair): each read pairs with the previous
+ * tick's. Driven with real models through mm_pair_consistent, so a tear and a
+ * real change are what the reader would see. */
+static void test_tick_pair(void)
+{
+    static move_model_t clean, torn, moved, prev, cur;
+    memset(&clean, 0, sizeof clean);
+    clean.valid = 1; clean.tempo = 120.0;
+    clean.track[0].slot[0].exists = 1; clean.track[0].slot[0].clip_id = 42;
+    torn = clean;  torn.track[0].slot[0].clip_id = 0x5a5a;   /* half-written pointer */
+    moved = clean; moved.track[0].slot[0].clip_id = 43;      /* a real new clip */
+    mm_tick_pair_t p = { 0 };
+    const move_model_t *seq[] = { &clean, &clean, &clean, &torn, &clean, &clean,
+                                  &moved, &moved, &moved };
+    const int want[] = { MM_TP_WAIT, MM_TP_PUBLISH, MM_TP_PUBLISH,
+                         MM_TP_TORN, MM_TP_TORN, MM_TP_PUBLISH,
+                         MM_TP_TORN, MM_TP_PUBLISH, MM_TP_PUBLISH };
+    int have = 0;
+    for (int i = 0; i < 9; i++) {
+        cur = *seq[i];
+        cur.song_beats = i * 0.25;        /* the clock moves every tick: never a tear */
+        int r = mm_tick_pair(&p, 0, have ? mm_pair_consistent(&prev, &cur) : 0);
+        CHECK(r == want[i]);
+        CHECK(!(r == MM_TP_PUBLISH && seq[i] == &torn));    /* a tear never publishes */
+        prev = cur; have = 1;
+    }
+    /* A failed read re-walks and forgets the previous read. */
+    CHECK(mm_tick_pair(&p, -1, 1) == MM_TP_REWALK);
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_WAIT);
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_PUBLISH);
+    CHECK(mm_tick_pair(&p, 1, 1) == MM_TP_REWALK);      /* a guard failed: the shape moved */
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_WAIT);
+}
+
 /* WHERE THE READER LOOKS. A [heap]-only search could not see an object built
  * on another of Move's threads (glibc puts those in anonymous arenas), and a
  * 64 MB heap window missed a registry pushed past it -- both seen in a field
@@ -631,6 +665,7 @@ static void test_reader_delay(void)
 int main(void)
 {
     test_doc_gate();
+    test_tick_pair();
     test_reader_delay();
     test_pair_consistent();
     test_notes_lanes();

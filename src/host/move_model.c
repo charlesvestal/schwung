@@ -308,8 +308,8 @@ static long g_torn_off = -1;
 
 int mm_pair_consistent(const move_model_t *a, const move_model_t *b)
 {
-    /* TEAR detection: did the document change SHAPE between two back-to-back
-     * reads? Continuously-valued scalars are not shape. Each is one aligned
+    /* TEAR detection: did the document change SHAPE between two reads
+     * (consecutive ticks, 20 ms apart; see mm_tick_pair)? Continuously-valued scalars are not shape. Each is one aligned
      * 8-byte read, so it cannot itself tear, and one that keeps moving --
      * tempo under a Link session or mid-change, a level mid-turn -- made
      * EVERY pair disagree: the reader never published again, the model read
@@ -1442,6 +1442,25 @@ int move_model_edited_notes(int previous, const mm_note_t **notes, mm_clip_ref_t
  * 450 single-field iovecs measured 3.5% of a core at 50 Hz. */
 #define SPAN_GAP 512
 #define SPAN_MAX 4096
+
+/* Where a tick's time goes, in thread CPU, reported with the cpu line when the
+ * diagnostic is on. Off, ph_now() is a branch and nothing else: the clock is a
+ * syscall here, and twenty a tick would cost what they measure. Measured
+ * 2026-12-19: readv 65-77% of a tick, decode 12-14%. A wider SPAN_GAP was
+ * tried and lost: ~0.7 us per iovec but ~1.1 ns per byte, so merging across
+ * gaps reads more than it saves. */
+enum { PH_READV, PH_DECODE, PH_PAIR, PH_PROBE, PH_WALK, PH_GATE, PH_HIST, PH_EDIT, PH_PUB, PH_N };
+static const char *const g_ph_name[PH_N] = { "readv", "decode", "pair", "probe", "walk", "gate", "hist", "edit", "pub" };
+static double g_ph[PH_N];
+static int g_ph_on;
+static double ph_now(void)
+{
+    if (!g_ph_on) return 0;
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return ts.tv_sec + ts.tv_nsec * 1e-9;
+}
+static void ph_add(int i, double t0) { if (g_ph_on) g_ph[i] += ph_now() - t0; }
 static struct iovec g_riov[PLAN_MAX];
 static int g_nspan;
 static uint32_t g_rawoff[PLAN_MAX];         /* each plan entry's offset into g_raw */
@@ -1487,6 +1506,7 @@ static int plan_compile(void)
 static int plan_replay(const move_model_t *skel, move_model_t *m)
 {
     size_t at = 0;
+    double t0 = ph_now();
     for (int k = 0; k < g_nspan; k += 1024) {                /* IOV_MAX is 1024 */
         int n = g_nspan - k > 1024 ? 1024 : g_nspan - k;
         size_t want = 0;
@@ -1495,6 +1515,8 @@ static int plan_replay(const move_model_t *skel, move_model_t *m)
         if (process_vm_readv(g_pid, &local, 1, &g_riov[k], (unsigned long)n, 0) != (ssize_t)want) return -1;
         at += want;
     }
+    ph_add(PH_READV, t0);
+    t0 = ph_now();
     *m = *skel;
     uint8_t *base = (uint8_t *)m;
     for (int k = 0; k < g_nplan; k++) {
@@ -1510,6 +1532,7 @@ static int plan_replay(const move_model_t *skel, move_model_t *m)
         }
     }
     derive(m);
+    ph_add(PH_DECODE, t0);
     return 0;
 }
 
@@ -1700,6 +1723,7 @@ static void *reader_main(void *arg)
     int stall_said = 0;
     unsigned fail_streak = 0;          /* failed walks in a row: paces the loop */
     mm_doc_gate_t gate = { 0 };
+    mm_tick_pair_t pair = { 0 };
     for (;; tick++) {
         usleep(mm_reader_delay_ms(fail_streak) * 1000u);
         /* A reader that stops publishing turns the whole model off without a
@@ -1710,27 +1734,46 @@ static void *reader_main(void *arg)
             status("stalled: no publish for ~5 s, torn=%d refind=%d torn_off=%ld snap_fail_line=%d nt=%d held=%d",
                    torn, refinds, g_torn_off, g_snap_fail_line, g_snap_nt, held);
         }
-        if (tick % 50 == 0) diag = (access(DIAG_FLAG, F_OK) == 0);
+        if (tick % 50 == 0) g_ph_on = diag = (access(DIAG_FLAG, F_OK) == 0);
         if (tick % 250 == 0 && tick) {            /* the reader's own cost, every ~5 s */
             double tn = now_s(), cn = thread_cpu_s();
             cpu_pct = 100.0 * (cn - cpu_c) / (tn - cpu_t);
             cpu_t = tn; cpu_c = cn;
             if (diag) status("cpu %.2f%% of a core, walks=%d torn=%d plan=%d spans=%d torn_off=%ld fail_line=%d nt=%d held=%d",
                              cpu_pct, walks, torn, g_nplan, g_nspan, g_torn_off, g_snap_fail_line, g_snap_nt, held);
+            if (diag) {
+                char pb[160];
+                int o = 0;
+                double tot = 0;
+                for (int i = 0; i < PH_N; i++) tot += g_ph[i];
+                for (int i = 0; i < PH_N && o < (int)sizeof pb; i++)
+                    o += snprintf(pb + o, sizeof pb - o, " %s=%.0f%%", g_ph_name[i], tot > 0 ? 100.0 * g_ph[i] / tot : 0);
+                status("phases %.2f ms/tick:%s", tot * 1000.0 / 250.0, pb);
+            }
+            memset(g_ph, 0, sizeof g_ph);
         }
         int ok = 0;
         if (have_plan && tick % 500 != 0) {       /* a full walk every ~10 s regardless */
-            int r1 = plan_replay(&skel, &a);
-            int r2 = r1 ? r1 : plan_replay(&skel, &b);
-            if (r1 == 0 && r2 == 0 && mm_pair_consistent(&a, &b)) ok = 1;
-            else if (r1 == 0 && r2 == 0) { torn++; fail_streak++; continue; }
+            /* One read, paired with the previous tick's read (in `a`). */
+            int rc = plan_replay(&skel, &b);
+            double t0 = ph_now();
+            int v = mm_tick_pair(&pair, rc, rc == 0 && pair.have_prev && mm_pair_consistent(&a, &b));
+            if (rc == 0) a = b;
+            ph_add(PH_PAIR, t0);
+            if (v == MM_TP_PUBLISH) ok = 1;
+            else if (v == MM_TP_WAIT) { fail_streak = 0; continue; }
+            else if (v == MM_TP_TORN) { torn++; fail_streak++; continue; }
             else have_plan = 0;                    /* the shape moved: walk now */
         }
+        double t0 = ph_now();
         if (ok && g_probe_valid) {                 /* the edited clip, in place */
             uint32_t h = 0;
             if (probe_hash(&g_probe, &h) || h != g_probe_expect) ok = 0;
         }
+        ph_add(PH_PROBE, t0);
+        t0 = ph_now();
         if (!ok) {
+            pair.have_prev = 0;                  /* the walk reads into `a` */
             g_rec = &a; g_nplan = 0; g_plan_overflow = 0;
             int ra = snapshot(&a);
             g_rec = NULL;
@@ -1759,13 +1802,19 @@ static void *reader_main(void *arg)
             walks++;
             skel = a;
             have_plan = !g_plan_overflow && plan_compile() == 0;
+            a = b;                               /* the next tick pairs with this read */
+            pair.have_prev = 1;
         }
+        ph_add(PH_WALK, t0);
         fail_streak = 0;
+        t0 = ph_now();
         {   /* A new document publishes only once its track list holds still. */
             uint64_t ids[MM_MAX_TRACKS];
             for (int t = 0; t < b.n_tracks && t < MM_MAX_TRACKS; t++) ids[t] = b.track[t].obj_id;
             if (!mm_doc_gate(&gate, prev.doc_id, b.doc_id, ids, b.n_tracks, mono_ms())) { held++; continue; }
         }
+        ph_add(PH_GATE, t0);
+        t0 = ph_now();
         {   /* Move's undo stack: three small reads, every tick. A failed
              * read re-finds the object, at most every ~5 s. */
             static unsigned hist_retry;
@@ -1776,9 +1825,13 @@ static void *reader_main(void *arg)
                 mm_history_read(self_read, NULL, g_hist, &hv, &b);
             }
         }
+        ph_add(PH_HIST, t0);
         if (b.doc_id != prev.doc_id) doc_gen++;         /* a different document: a set load */
         b.doc_gen = doc_gen;
+        t0 = ph_now();
         edited_clip_update(&b);
+        ph_add(PH_EDIT, t0);
+        t0 = ph_now();
         int changed = !same_shape(&b, &prev) || prev.valid != b.valid || prev.playing != b.playing;
         publish(&b);
         last_pub_ms = mono_ms();
@@ -1786,6 +1839,7 @@ static void *reader_main(void *arg)
         if (changed && g_listener) g_listener(&b, &prev);
         if (g_tick_hook) g_tick_hook(&b);
         if (changed) atomic_fetch_add(&g_changes, 1);
+        ph_add(PH_PUB, t0);
         if (diag) {
             double t = now_s();
             if (changed) {
