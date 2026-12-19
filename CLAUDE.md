@@ -23,6 +23,12 @@ Index.
 
 See `docs/SET_PAGES.md` for the editor's lock and file contract with `set_pages/`.
 
+- **A page switch moves folders only after Move has EXITED.** Move saves its
+  open song on SIGTERM and ~10 s after a load, to whatever folder holds that
+  slot; swapping first wrote the old page's song into the new page's Set
+  (#764, three Sets lost). The thread records `pending_switch.txt` and the
+  shim's CONSTRUCTOR does the swap, so that path may not call `host.*`.
+
 ## Build / Deploy
 
 ```bash

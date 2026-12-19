@@ -11800,6 +11800,11 @@ static void *spi_timing_logger_thread(void *arg)
 __attribute__((constructor))
 static void shim_spi_init(void)
 {
+    /* Finish a recorded Set Page switch now, before Move's main() reads
+     * Sets/ -- the previous Move has exited, so nothing can save into the
+     * folders while they move (#764). No-op outside MoveOriginal. */
+    set_pages_apply_pending_switch();
+
     /* Obtain real libc ioctl for non-SPI direct calls */
     if (!real_ioctl) {
         real_ioctl = dlsym(RTLD_NEXT, "ioctl");

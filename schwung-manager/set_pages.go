@@ -25,6 +25,11 @@ const setPageSlots = 32
 // not yet written current_page.txt.
 const setPagesLockName = ".set-pages.lock"
 
+// The device records a page switch here and moves the folders when Move next
+// starts, after it has exited (#764). Until then the files on disk still
+// describe the old page, so nothing may be read or saved.
+const setPagesPendingName = "pending_switch.txt"
+
 var setPagesLockWait = 2 * time.Second
 
 func acquireSetPagesLock(root string, exclusive bool) (*os.File, error) {
@@ -184,6 +189,9 @@ func readSetPagesLocked(root string) (*setPageSnapshot, error) {
 		return nil, err
 	}
 	for _, entry := range entries {
+		if entry.Name() == setPagesPendingName {
+			return nil, errors.New("a Set page change is in progress; reload after Move finishes")
+		}
 		if strings.HasPrefix(entry.Name(), ".manager-edit-") {
 			return nil, fmt.Errorf("unfinished edit in set_pages/%s; restore its saved files before continuing", entry.Name())
 		}
