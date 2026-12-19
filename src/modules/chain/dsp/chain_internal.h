@@ -226,6 +226,23 @@ typedef struct {
 #define MAX_MOD_TARGETS 64
 #define MAX_MOD_SOURCES_PER_TARGET 8
 #define MOD_PARAM_CACHE_REFRESH_MS 250
+
+/* Runtime chain_params refresh state, one per position (find_param_by_key).
+ *
+ * json_hash remembers the chain_params text the table was last refreshed
+ * from (0 = unknown). A miss on a key the table cannot hold -- declared past
+ * MAX_CHAIN_PARAMS, or never declared -- used to re-parse the whole answer on
+ * the SPI callback every MOD_PARAM_CACHE_REFRESH_MS: ~23 ms on the Move for a
+ * 309-key module (#711). Now an unchanged answer is recognised by its hash and
+ * not parsed again.
+ *
+ * ONE STRUCT ON PURPOSE: every site that replaces a position's table resets
+ * the whole thing with a single assignment, so the hash can never outlive the
+ * table it describes. chain_reorder.c permutes it with the table. */
+typedef struct {
+    uint64_t last_ms;
+    uint64_t json_hash;
+} chain_param_refresh_t;
 #define MOD_FLOAT_CHANGE_EPSILON 0.000001f
 #define MOD_INT_ENUM_MIN_INTERVAL_MS 50
 /* A source id is "lfo1", "scene", or an automation lane's
@@ -921,9 +938,9 @@ typedef struct chain_instance {
         int has_last;
         scene_takeover_t takeover;
     } scene_lfo_drive[16];
-    uint64_t mod_param_refresh_ms_synth;
-    uint64_t mod_param_refresh_ms_fx[MAX_AUDIO_FX];
-    uint64_t mod_param_refresh_ms_midi_fx[MAX_MIDI_FX];
+    chain_param_refresh_t mod_param_refresh_synth;
+    chain_param_refresh_t mod_param_refresh_fx[MAX_AUDIO_FX];
+    chain_param_refresh_t mod_param_refresh_midi_fx[MAX_MIDI_FX];
 
     /* Clip phase, pushed by the shim once per block through the dlsym'd
      * chain_set_clip_phase(). NOT read from host_api_v1_t: its `reserved` tail
@@ -1544,6 +1561,7 @@ CHAIN_INTERNAL int json_decode_quoted_string(const char *quoted, const char *lim
 /* chain_params.c */
 CHAIN_INTERNAL float dsp_value_to_float(const char *val_str, chain_param_info_t *pinfo, float fallback);
 CHAIN_INTERNAL chain_param_info_t* find_param_by_key(chain_instance_t *inst, const char *target, const char *key);
+CHAIN_INTERNAL chain_param_refresh_t *chain_param_refresh_state(chain_instance_t *inst, const char *target);
 CHAIN_INTERNAL chain_param_info_t *find_param_info(chain_param_info_t *params, int count, const char *key);
 CHAIN_INTERNAL int format_param_value(chain_param_info_t *param, float value, char *buf, int buf_len);
 CHAIN_INTERNAL int is_smoothable_float(const char *val, float *out_value);

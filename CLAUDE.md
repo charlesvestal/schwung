@@ -702,6 +702,11 @@ layout, and the shape-edit verbs. Read it before touching `modules/chain/dsp/`.
 - **A plain read of a modulated key answers the BASE**, never the plugin's value
   — the plugin holds the effective value the overlay keeps writing into it. The
   driven value is asked for as `<key>:effective` (#276).
+- **A metadata miss re-reads `chain_params`, but parses it only if it CHANGED**
+  (#711). A key past the 256-entry table never hits, and re-parsing an
+  unchanged answer cost ~23 ms on the SPI callback, 4x/s while a lane drove
+  it. The hash sits in `chain_param_refresh_t` with the throttle stamp, so a
+  table reset clears both — never zero one field alone.
 - **A chain shape edit is a PERMUTATION, never a reload.** `fx:insert` /
   `fx:remove` / `fx:move` keep instances running; a run of `<id>:module` writes
   rebuilds every position behind it, losing arp phase and reverb tails.

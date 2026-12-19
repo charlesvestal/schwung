@@ -239,7 +239,7 @@ void v2_unload_all_audio_fx(chain_instance_t *inst) {
         inst->fx_is_v2[i] = 0;
         inst->fx_on_midi[i] = NULL;
         inst->fx_param_counts[i] = 0;
-        inst->mod_param_refresh_ms_fx[i] = 0;
+        inst->mod_param_refresh_fx[i] = (chain_param_refresh_t){0};
         inst->current_fx_modules[i][0] = '\0';
         inst->fx_ui_hierarchy[i][0] = '\0';
         inst->fx_bypassed[i] = 0;
@@ -327,7 +327,7 @@ int v2_load_audio_fx(chain_instance_t *inst, const char *fx_name) {
         return -1;
     }
     parse_ui_hierarchy_cache(fx_dir, inst->fx_ui_hierarchy[slot], CHAIN_UI_HIERARCHY_LEN);
-    inst->mod_param_refresh_ms_fx[slot] = 0;
+    inst->mod_param_refresh_fx[slot] = (chain_param_refresh_t){0};
 
     inst->fx_count++;
 
@@ -763,7 +763,7 @@ static void v2_set_param_impl(void *instance, const char *key, const char *val) 
             }
             if (strcmp(subkey, "plugin_id") == 0) {
                 inst->fx_param_counts[fxi] = 0;
-                inst->mod_param_refresh_ms_fx[fxi] = 0;
+                inst->mod_param_refresh_fx[fxi] = (chain_param_refresh_t){0};
             }
             inst->dirty = 1;
         }

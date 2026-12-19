@@ -2801,6 +2801,7 @@ scans a directory inside `get_param` pays that cost **once per repaint**.
 |---|---|---|
 | `MAX_ENUM_OPTIONS` (`chain_internal.h`) | 128 | The knob grid still lists them (JS parses the JSON itself), but the chain host's C-side knob-mapping and modulation tables truncate — the picker works while CC mapping quietly does not |
 | `chain_params` string | 64 KB (`SHADOW_PARAM_VALUE_LEN`) | The read fails; see the three-answers rule |
+| `chain_params` entries (`MAX_CHAIN_PARAMS`) | 256 | Entries past the 256th are dropped from the chain host's table. The knob grid still shows them, but automation lanes, LFOs and knob mapping find no metadata for them. **Order matters**: declare every key a hand or a lane can turn within the first 256, and put remote-only keys after |
 
 Keep a folder under 128 entries, or paginate it into sub-levels.
 

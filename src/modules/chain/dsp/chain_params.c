@@ -1349,6 +1349,22 @@ void chain_child_keys_load(chain_child_keys_t *ck, const char *module_path)
 /*
  * Find parameter metadata by target and key.
  */
+/* The refresh state for a target's parameter table, or NULL for a target
+ * that has none. */
+chain_param_refresh_t *chain_param_refresh_state(chain_instance_t *inst, const char *target) {
+    if (!inst || !target) return NULL;
+    if (strcmp(target, "synth") == 0) return &inst->mod_param_refresh_synth;
+    if (strncmp(target, "midi_fx", 7) == 0) {
+        int slot = target[7] ? atoi(target + 7) - 1 : 0;
+        return (slot >= 0 && slot < MAX_MIDI_FX) ? &inst->mod_param_refresh_midi_fx[slot] : NULL;
+    }
+    if (strncmp(target, "fx", 2) == 0) {
+        int slot = atoi(target + 2) - 1;
+        return (slot >= 0 && slot < MAX_AUDIO_FX) ? &inst->mod_param_refresh_fx[slot] : NULL;
+    }
+    return NULL;
+}
+
 chain_param_info_t* find_param_by_key(chain_instance_t *inst, const char *target, const char *key) {
     if (!inst || !target || !key || !key[0]) return NULL;
 
@@ -1403,31 +1419,17 @@ chain_param_info_t* find_param_by_key(chain_instance_t *inst, const char *target
     }
 
     /* Static metadata missed. Retry with runtime chain_params refresh, throttled
-     * to avoid re-parsing dynamic params every tick when a mapping is stale. */
+     * to avoid re-parsing dynamic params every tick when a mapping is stale.
+     * The refresh itself skips the parse when the module's answer is unchanged
+     * (#711), so a key the table cannot hold costs a get_param and a hash, not
+     * a re-parse. */
     uint64_t now_ms = get_time_ms();
-    uint64_t *last_refresh_ms = NULL;
-    if (strcmp(target, "synth") == 0) {
-        last_refresh_ms = &inst->mod_param_refresh_ms_synth;
-    } else if (strncmp(target, "fx", 2) == 0) {
-        int fx_slot = atoi(target + 2) - 1;
-        if (fx_slot >= 0 && fx_slot < MAX_AUDIO_FX) {
-            last_refresh_ms = &inst->mod_param_refresh_ms_fx[fx_slot];
-        }
-    } else if (strncmp(target, "midi_fx", 7) == 0) {
-        int midi_fx_slot = 0;
-        if (target[7] != '\0') {
-            midi_fx_slot = atoi(target + 7) - 1;
-        }
-        if (midi_fx_slot >= 0 && midi_fx_slot < MAX_MIDI_FX) {
-            last_refresh_ms = &inst->mod_param_refresh_ms_midi_fx[midi_fx_slot];
-        }
-    }
-
-    if (!last_refresh_ms) return NULL;
-    if (*last_refresh_ms > 0 && (now_ms - *last_refresh_ms) < MOD_PARAM_CACHE_REFRESH_MS) {
+    chain_param_refresh_t *rs = chain_param_refresh_state(inst, target);
+    if (!rs) return NULL;
+    if (rs->last_ms > 0 && (now_ms - rs->last_ms) < MOD_PARAM_CACHE_REFRESH_MS) {
         return NULL;
     }
-    *last_refresh_ms = now_ms;
+    rs->last_ms = now_ms;
 
     if (chain_mod_refresh_target_param_cache(inst, target) <= 0) {
         return NULL;

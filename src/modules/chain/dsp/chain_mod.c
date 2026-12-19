@@ -974,43 +974,53 @@ int chain_mod_refresh_target_param_cache(chain_instance_t *inst, const char *tar
     return r;
 }
 
+/* FNV-1a over the module's chain_params answer. 0 is reserved for "unknown". */
+static uint64_t chain_params_text_hash(const char *buf, size_t len) {
+    uint64_t h = 1469598103934665603ULL;
+    for (size_t i = 0; i < len; i++) {
+        h ^= (unsigned char)buf[i];
+        h *= 1099511628211ULL;
+    }
+    return h ? h : 1;
+}
+
+/*
+ * Ask the module for chain_params and, if the answer differs from the one the
+ * table was last refreshed from, parse it into the table.
+ *
+ * Returns the new count when the table was replaced, 0 when the answer is the
+ * one already taken in (nothing to parse: a key that missed before still
+ * misses), and -1 on failure.
+ *
+ * The 0 case is #711. find_param_by_key comes here on every metadata miss, at
+ * most every MOD_PARAM_CACHE_REFRESH_MS, and a key the table cannot hold --
+ * declared past MAX_CHAIN_PARAMS, or not declared at all -- misses every time.
+ * Re-parsing an unchanged answer could never find it, and cost ~23 ms on the
+ * SPI callback for a 309-key module, four times a second while a lane drove
+ * the key. A changed answer still parses, which is what this refresh is for.
+ *
+ * A parse that fails still records the hash: that text has been tried, and
+ * trying it again gives the same failure. The previous table stays.
+ */
 static int chain_mod_refresh_target_param_cache_locked(chain_instance_t *inst, const char *target) {
 
     char *buf = s_refresh_buf;
     const size_t buf_size = sizeof(s_refresh_buf);
     int result = -1;
     chain_param_info_t *parsed = s_refresh_parsed;
-    int parsed_count = -1;
+    chain_param_info_t *table = NULL;
+    int *table_count = NULL;
+
+    chain_param_refresh_t *rs = chain_param_refresh_state(inst, target);
+    if (!rs) return -1;
 
     if (strcmp(target, "synth") == 0) {
         if (inst->synth_plugin_v2 && inst->synth_instance && inst->synth_plugin_v2->get_param) {
             result = inst->synth_plugin_v2->get_param(inst->synth_instance, "chain_params", buf, (int)buf_size);
         }
-        if (result <= 0) return -1;
-        parsed_count = parse_chain_params_array_json(buf, parsed, MAX_CHAIN_PARAMS);
-        if (parsed_count < 0) return -1;
-        memcpy(inst->synth_params, parsed, sizeof(chain_param_info_t) * (size_t)parsed_count);
-        inst->synth_param_count = parsed_count;
-        return parsed_count;
-    }
-
-    if (strncmp(target, "fx", 2) == 0) {
-        int fx_slot = atoi(target + 2) - 1;
-        if (fx_slot < 0 || fx_slot >= MAX_AUDIO_FX || fx_slot >= inst->fx_count) return -1;
-
-        if (inst->fx_is_v2[fx_slot] && inst->fx_plugins_v2[fx_slot] &&
-            inst->fx_instances[fx_slot] && inst->fx_plugins_v2[fx_slot]->get_param) {
-            result = inst->fx_plugins_v2[fx_slot]->get_param(inst->fx_instances[fx_slot], "chain_params", buf, (int)buf_size);
-        }
-        if (result <= 0) return -1;
-        parsed_count = parse_chain_params_array_json(buf, parsed, MAX_CHAIN_PARAMS);
-        if (parsed_count < 0) return -1;
-        memcpy(inst->fx_params[fx_slot], parsed, sizeof(chain_param_info_t) * (size_t)parsed_count);
-        inst->fx_param_counts[fx_slot] = parsed_count;
-        return parsed_count;
-    }
-
-    if (strncmp(target, "midi_fx", 7) == 0) {
+        table = inst->synth_params;
+        table_count = &inst->synth_param_count;
+    } else if (strncmp(target, "midi_fx", 7) == 0) {
         int midi_fx_slot = 0;
         if (target[7] != '\0') {
             midi_fx_slot = atoi(target + 7) - 1;
@@ -1022,15 +1032,33 @@ static int chain_mod_refresh_target_param_cache_locked(chain_instance_t *inst, c
                                                                 "chain_params",
                                                                 buf,
                                                                 (int)buf_size);
-        if (result <= 0) return -1;
-        parsed_count = parse_chain_params_array_json(buf, parsed, MAX_CHAIN_PARAMS);
-        if (parsed_count < 0) return -1;
-        memcpy(inst->midi_fx_params[midi_fx_slot], parsed, sizeof(chain_param_info_t) * (size_t)parsed_count);
-        inst->midi_fx_param_counts[midi_fx_slot] = parsed_count;
-        return parsed_count;
+        table = inst->midi_fx_params[midi_fx_slot];
+        table_count = &inst->midi_fx_param_counts[midi_fx_slot];
+    } else if (strncmp(target, "fx", 2) == 0) {
+        int fx_slot = atoi(target + 2) - 1;
+        if (fx_slot < 0 || fx_slot >= MAX_AUDIO_FX || fx_slot >= inst->fx_count) return -1;
+
+        if (inst->fx_is_v2[fx_slot] && inst->fx_plugins_v2[fx_slot] &&
+            inst->fx_instances[fx_slot] && inst->fx_plugins_v2[fx_slot]->get_param) {
+            result = inst->fx_plugins_v2[fx_slot]->get_param(inst->fx_instances[fx_slot], "chain_params", buf, (int)buf_size);
+        }
+        table = inst->fx_params[fx_slot];
+        table_count = &inst->fx_param_counts[fx_slot];
+    } else {
+        return -1;
     }
 
-    return -1;
+    if (result <= 0 || !table) return -1;
+
+    uint64_t h = chain_params_text_hash(buf, strnlen(buf, buf_size));
+    if (rs->json_hash == h) return 0;
+    rs->json_hash = h;
+
+    int parsed_count = parse_chain_params_array_json(buf, parsed, MAX_CHAIN_PARAMS);
+    if (parsed_count < 0) return -1;
+    memcpy(table, parsed, sizeof(chain_param_info_t) * (size_t)parsed_count);
+    *table_count = parsed_count;
+    return parsed_count;
 }
 
 /*
