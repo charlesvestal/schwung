@@ -203,7 +203,7 @@ int move_model_edited_notes(int previous, const mm_note_t **notes, mm_clip_ref_t
 
 /* ---- pure pieces, exported for tests/host ---------------------------- */
 
-/* Did two back-to-back reads see the same document SHAPE? The reader's tear
+/* Did two reads (consecutive ticks) see the same document SHAPE? The reader's tear
  * check. Ignores the transport clock and continuously-valued scalars (tempo,
  * master level, track volume/pan values), which cannot tear and may never
  * hold still -- a tempo moving under Link made every pair disagree and the
@@ -245,6 +245,27 @@ static inline int mm_doc_gate(mm_doc_gate_t *g, uint64_t pub_doc_id, uint64_t do
         return 0;
     }
     return now_ms - g->first_ms >= MM_DOC_SETTLE_MS;
+}
+
+/* ONE READ PER TICK. The tear check needs two reads of the document, and
+ * reading it twice per tick was ~40% of the reader's cost. Each tick reads
+ * once and pairs the read with the previous tick's. A tear is rejected as
+ * before; a real change of shape fails one pair and publishes a tick (20 ms)
+ * later. The first read after a walk or a failed read has nothing to pair
+ * with and waits a tick. Pure: tests/host drives it.
+ *   read_rc     plan_replay()'s result for this tick (0 = read)
+ *   consistent  mm_pair_consistent(previous read, this read); ignored when
+ *               there is no previous read */
+enum { MM_TP_PUBLISH, MM_TP_WAIT, MM_TP_TORN, MM_TP_REWALK };
+typedef struct { int have_prev; } mm_tick_pair_t;
+
+static inline int mm_tick_pair(mm_tick_pair_t *p, int read_rc, int consistent)
+{
+    if (read_rc != 0) { p->have_prev = 0; return MM_TP_REWALK; }
+    int had = p->have_prev;
+    p->have_prev = 1;                 /* even a torn read is the next pair's first half */
+    if (!had) return MM_TP_WAIT;
+    return consistent ? MM_TP_PUBLISH : MM_TP_TORN;
 }
 
 /* THE READER'S PACE: ms to sleep before the next tick, given how many walks
