@@ -3059,6 +3059,24 @@
       "default_branch": "main",
       "asset_name": "fivefold-module.tar.gz",
       "min_host_version": "1.5.0"
+    },
+    {
+      "id": "tinykaraoke",
+      "name": "TinyKaraoke",
+      "description": "Karaoke player with lyrics on screen and a live vocal chain. Plays MP3+G, UltraStar and MIDI karaoke songs, sings through pitch tune, harmony, echo and reverb, and has a speaker mode that guards against feedback. Guests can queue songs from their phones.",
+      "author": "fleshinachair",
+      "component_type": "overtake",
+      "subcategory": "performance-fx",
+      "tags": [
+        "has-remote-ui",
+        "needs-assets",
+        "vocal"
+      ],
+      "github_repo": "fleshinachair/tinykaraoke",
+      "default_branch": "main",
+      "asset_name": "TinyKaraoke.tar.gz",
+      "min_host_version": "1.10.0",
+      "requires": "Karaoke songs: MP3+G, UltraStar, or MIDI karaoke with a General MIDI soundfont. Import them from the browser page, or put them in the module's songs/ folder."
     }
   ]
 }
