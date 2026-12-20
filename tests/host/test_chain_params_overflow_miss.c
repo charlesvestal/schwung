@@ -88,6 +88,11 @@ static plugin_api_v2_t fake_api = {
     .set_param = fake_set_param,
     .get_param = fake_get_param,
 };
+static audio_fx_api_v2_t fake_fx_api = {
+    .api_version = 2,
+    .set_param = fake_set_param,
+    .get_param = fake_get_param,
+};
 
 /* ----------------------------------------------------------------- helpers */
 static double now_us(void) {
@@ -170,7 +175,7 @@ int main(void) {
 
     inst->fx_params[0] = calloc(MAX_CHAIN_PARAMS, sizeof(chain_param_info_t));
     inst->fx_is_v2[0] = 1;
-    inst->fx_plugins_v2[0] = &fake_api;
+    inst->fx_plugins_v2[0] = &fake_fx_api;
     inst->fx_instances[0] = (void *)0x2;
     inst->fx_count = 1;
     inst->fx_param_counts[0] = 0;
