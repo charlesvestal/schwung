@@ -220,6 +220,8 @@ import {
  * store module from it.
  */
 import { getHostVersion } from '/data/UserData/schwung/shared/store_utils.mjs';
+import { moduleNeedsHost, needsHostLabel, needsHostMessage }
+    from '/data/UserData/schwung/shared/host_compat.mjs';
 import { hierBackParent, hierBackRow, hierBackReopensPresetEdit } from '/data/UserData/schwung/shared/hier_back.mjs';
 import { laneVoiceMap } from '/data/UserData/schwung/shared/lane_voice_map.mjs';
 
@@ -1169,6 +1171,24 @@ const SLOT_PARAM_CACHE_TTL_MS = 500;
 let slotParamCache = {};   /* "slot:key" -> {module, value, ts} */
 
 /*
+ * When a failed read may be asked again: "slot:key" -> {module, at, wait}.
+ *
+ * A key the module does not implement comes back null, not "": the plugin
+ * returns -1, the shim flags an error and the JS binding reports that the
+ * same way as a timeout. So a module with no `name`, `preset_name` or
+ * `preset` (prepiano, #187) cost three ~2.8 ms round trips on every chain
+ * editor frame while its box was focused -- the very cost this cache was
+ * added to remove, back again once failed reads stopped being cached.
+ *
+ * A failure is still never stored as a value. It only delays the next ask,
+ * starting short and doubling up to the TTL, so a real stall (granny loading
+ * its WAV) is retried quickly and an unimplemented key costs ~2 reads/sec
+ * instead of ~90.
+ */
+const SLOT_PARAM_RETRY_MIN_MS = 50;
+let slotParamRetry = {};
+
+/*
  * Cached slot-param read for DRAW paths only. Returns the same value a bare
  * getSlotParam would, including null.
  *
@@ -1183,6 +1203,11 @@ function getSlotParamCached(slot, key, moduleId) {
     const now = Date.now();
     if (hit && hit.module === moduleId && (now - hit.ts) < SLOT_PARAM_CACHE_TTL_MS) {
         return hit.value;
+    }
+    const known = (hit && hit.module === moduleId) ? hit.value : null;
+    const retry = slotParamRetry[ck];
+    if (retry && retry.module === moduleId && now < retry.at) {
+        return known;
     }
     const value = getSlotParam(slot, key);
 
@@ -1210,9 +1235,14 @@ function getSlotParamCached(slot, key, moduleId) {
      * draw a blank it will only redraw on the next frame anyway.
      */
     if (value === null || value === undefined) {
+        const prev = (retry && retry.module === moduleId) ? retry.wait : 0;
+        const wait = Math.min(SLOT_PARAM_CACHE_TTL_MS,
+                              prev > 0 ? prev * 2 : SLOT_PARAM_RETRY_MIN_MS);
+        slotParamRetry[ck] = { module: moduleId, at: now + wait, wait };
         return (hit && hit.module === moduleId) ? hit.value : value;
     }
 
+    delete slotParamRetry[ck];
     slotParamCache[ck] = { module: moduleId, value, ts: now };
     return value;
 }
@@ -9110,9 +9140,12 @@ function scanForAudioFxModules() {
                         (json.capabilities && json.capabilities.component_type === "audio_fx")) {
                         const dspFile = json.dsp || "dsp.so";
                         const dspPath = `${dirPath}/${entry}/${dspFile}`;
+                        const need = moduleHostNeed(json);
                         result.push({
                             id: json.id || entry,
-                            name: json.name || entry,
+                            name: needsHostLabel(json.name || entry, need),
+                            plainName: json.name || entry,
+                            needsHost: need,
                             dspPath: dspPath
                         });
                     }
@@ -9161,9 +9194,12 @@ function scanForOvertakeModules() {
                     return;
                 }
                 debugLog("FOUND overtake: " + json.name);
+                const need = moduleHostNeed(json);
                 result.push({
                     id: json.id || name,
-                    name: json.name || name,
+                    name: needsHostLabel(json.name || name, need),
+                    plainName: json.name || name,
+                    needsHost: need,
                     path: dirPath,
                     uiPath: `${dirPath}/${json.ui || 'ui.js'}`,
                     dsp: json.dsp || null,
@@ -9784,6 +9820,12 @@ function loadOvertakeModule(moduleInfo, skipOvertake) {
     debugLog("loadOvertakeModule called with: " + JSON.stringify(moduleInfo) + " skipOvertake=" + !!skipOvertake);
     if (!moduleInfo || !moduleInfo.uiPath) {
         debugLog("loadOvertakeModule: no moduleInfo or uiPath");
+        return false;
+    }
+    /* Before anything is torn down: a module that needs a newer Schwung is
+     * refused here, whichever list or resume path asked for it. */
+    if (refuseIfNeedsHost(moduleInfo.plainName || moduleInfo.name || moduleInfo.id,
+                          moduleDirHostNeed(moduleInfo.basePath || moduleInfo.path))) {
         return false;
     }
     /* A raised feedback-guard modal can't be answered under an overtake tool —
@@ -14234,6 +14276,12 @@ function generateNewFilePath(dir) {
  * skip_file_browser+interactive / file browser / standalone / fallback)
  * must be preserved here. */
 function launchToolConfirmed(tool) {
+    /* Before a standalone tool stops Move, or an overtake tool takes the
+     * surface: refuse one that needs a newer Schwung (#643). */
+    if (refuseIfNeedsHost(tool.plainName || tool.name || tool.id, moduleDirHostNeed(tool.path))) {
+        needsRedraw = true;
+        return;
+    }
     /* Track tool selection. Overtake tools are tracked inside
      * loadOvertakeModule → skip here to avoid a double event. */
     if (tool.kind !== 'overtake' && typeof host_track_event === "function" && tool.id) {
@@ -15533,6 +15581,11 @@ function applyMasterFxModuleSelection() {
         return;
     }
 
+    /* A module that needs a newer Schwung: say so and stay in the picker. */
+    if (selected && refuseIfNeedsHost(selected.plainName || selected.name, selected.needsHost)) {
+        return;
+    }
+
     /* Move Left / Move Right — the same reorder the Shift+jog gesture performs,
      * through the same moveChainComponent, so the bounds are the model's in
      * both. */
@@ -16487,6 +16540,47 @@ function enterChainEdit(slotIndex) {
     announce(`Slot ${slotIndex + 1}, ${comp.label} ${info}`);
 }
 
+/* ===== MODULE NEEDS A NEWER SCHWUNG (#643) =====
+ *
+ * A module may declare min_host_version in its own module.json. The lists
+ * still show it, named "<name> (needs X)", so the user can see what to do;
+ * picking it shows why instead of loading. The native loaders refuse the same
+ * module in C (src/host/host_version.h), so a slot restored at boot after a
+ * host downgrade stays silent rather than crashing.
+ *
+ * The host version is re-read on every call: callers are list scans and load
+ * entries, which already read module.json, and an unreadable version.txt
+ * refuses nothing. */
+function runningHostVersion() {
+    try { return std.loadFile("/data/UserData/schwung/host/version.txt") || ""; }
+    catch (e) { return ""; }
+}
+
+/* The version a parsed module.json needs and this host lacks, or "". */
+function moduleHostNeed(json) {
+    return moduleNeedsHost(json, runningHostVersion());
+}
+
+/* The same for a module directory. */
+function moduleDirHostNeed(dir) {
+    if (!dir) return "";
+    try {
+        const text = std.loadFile(`${dir}/module.json`);
+        return text ? moduleHostNeed(JSON.parse(text)) : "";
+    } catch (e) {
+        return "";
+    }
+}
+
+/* Refuse a list row or a load whose module needs a newer host. Shows the
+ * reason and returns true when refused. */
+function refuseIfNeedsHost(name, need) {
+    if (!need) return false;
+    debugLog(`refused ${name}: needs Schwung ${need}, running ${runningHostVersion().trim()}`);
+    showWarning("Update Schwung", needsHostMessage(name, need));
+    return true;
+}
+
 /* Scan modules directory for modules of a specific component type */
 function scanModulesForType(componentType) {
     const MODULES_DIR = "/data/UserData/schwung/modules";
@@ -16566,8 +16660,12 @@ function scanModulesForType(componentType) {
                                             const packName = info.name || pe;
                                             if (!result.find(m => m.id === packId)) {
                                                 /* A pack files under its host
-                                                 * module's category. */
-                                                result.push({ id: packId, name: packName,
+                                                 * module's category, and
+                                                 * needs what its host needs. */
+                                                const need = moduleHostNeed(json);
+                                                result.push({ id: packId,
+                                                              name: needsHostLabel(packName, need),
+                                                              plainName: packName, needsHost: need,
                                                               parentId: json.id || entry,
                                                               subcategory: json.subcategory || "" });
                                             }
@@ -16579,9 +16677,12 @@ function scanModulesForType(componentType) {
                             /* Regular module — add directly */
                             const id = json.id || entry;
                             if (!result.find(m => m.id === id)) {
+                                const need = moduleHostNeed(json);
                                 result.push({
                                     id: id,
-                                    name: json.name || entry,
+                                    name: needsHostLabel(json.name || entry, need),
+                                    plainName: json.name || entry,
+                                    needsHost: need,
                                     /* Rarely declared — the catalog is the
                                      * usual source (module_categories.mjs). */
                                     subcategory: json.subcategory || ""
@@ -16902,6 +17003,11 @@ function applyComponentSelection() {
      * this picker rather than to Global Settings. */
     if (selected && selected.id === "__get_more__") {
         enterConnect(VIEWS.COMPONENT_SELECT);
+        return;
+    }
+
+    /* A module that needs a newer Schwung: say so and stay in the picker. */
+    if (selected && refuseIfNeedsHost(selected.plainName || selected.name, selected.needsHost)) {
         return;
     }
 

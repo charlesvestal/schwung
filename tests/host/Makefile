@@ -127,6 +127,7 @@ TARGETS = $(BUILD_DIR)/test_clip_state \
 	$(BUILD_DIR)/test_lane_store \
 	$(BUILD_DIR)/test_lane_state_roundtrip \
 	$(BUILD_DIR)/test_slot_clip_phase \
+	$(BUILD_DIR)/test_send_fx_midi \
 	$(BUILD_DIR)/test_rec_arm \
 	$(BUILD_DIR)/test_tts_config
 
@@ -414,6 +415,12 @@ $(BUILD_DIR)/test_edit_follow: test_edit_follow.c ../../src/host/edit_follow.c .
 # to one copy per translation unit. Disarmed it does nothing.
 $(BUILD_DIR)/test_slot_clip_phase: test_slot_clip_phase.c ../../src/host/shadow_chain_mgmt.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c | $(BUILD_DIR)
 	$(CC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMOVE_MODEL_PURE_ONLY $(DEPFLAGS) $(INCLUDES) -o $@ test_slot_clip_phase.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c -lm
+
+# Send-bus FX receive MIDI (#680). Drives the real
+# shadow_master_fx_forward_midi; includes shadow_chain_mgmt.c for the same
+# reason test_slot_clip_phase does, and links the same set.
+$(BUILD_DIR)/test_send_fx_midi: test_send_fx_midi.c ../../src/host/shadow_chain_mgmt.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c | $(BUILD_DIR)
+	$(CC) -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -DMOVE_MODEL_PURE_ONLY $(DEPFLAGS) $(INCLUDES) -o $@ test_send_fx_midi.c ../../src/host/move_model.c ../../src/host/clip_state.c ../../src/host/lane_trace.c ../../src/host/shadow_scene_bus.c -lm
 
 # lane_store — the pure breakpoint store (Task 1 of automation lanes).
 $(BUILD_DIR)/test_lane_store: test_lane_store.c ../../src/host/lane_store.c ../../src/host/lane_store.h | $(BUILD_DIR)

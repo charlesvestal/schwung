@@ -727,6 +727,11 @@ layout, and the shape-edit verbs. Read it before touching `modules/chain/dsp/`.
 - **A plain read of a modulated key answers the BASE**, never the plugin's value
   — the plugin holds the effective value the overlay keeps writing into it. The
   driven value is asked for as `<key>:effective` (#276).
+- **A metadata miss re-reads `chain_params`, but parses it only if it CHANGED**
+  (#711). A key past the 256-entry table never hits, and re-parsing an
+  unchanged answer cost ~23 ms on the SPI callback, 4x/s while a lane drove
+  it. The hash sits in `chain_param_refresh_t` with the throttle stamp, so a
+  table reset clears both — never zero one field alone.
 - **A chain shape edit is a PERMUTATION, never a reload.** `fx:insert` /
   `fx:remove` / `fx:move` keep instances running; a run of `<id>:module` writes
   rebuilds every position behind it, losing arp phase and reverb tails.
@@ -1884,6 +1889,10 @@ a port of `chain_reorder.c`.
   note-range guard to the external sites**, where a note number is a pitch.
 - Master FX → Settings → **MIDI Ch** defaults to All, deliberately: any other
   default silently kills every sidechain in the field.
+- **Send-bus FX hear MIDI through the Master FX chokepoint, on Master FX's
+  channel.** `shadow_master_fx_forward_midi` walked Master FX only, so an
+  `on_midi` FX on Send A/B (a ducker on a reverb return) heard nothing (#680).
+  Feed new FX buses from inside that function, never from its callers.
 ### Overtake Modules
 
 Take full UI control in shadow mode. Listed in Tools menu below "Overtake" divider. Set `component_type: "overtake"` to keep the overtake lifecycle (LED clear, ~500 ms init delay, Shift+Vol+Jog-Click exit).
@@ -2277,7 +2286,7 @@ inline is how this file got to 151 KB.
    `docs/CHAIN.md`, `docs/DIAGNOSTICS.md`) and add a bullet to `CLAUDE.md`'s hook
    for it — **not** the prose itself. Then `docs/API.md`, `docs/MODULES.md`, `src/shared/help_content.json`, and `../schwung-catalog-site/manual.html` for new features / changed behavior. If a knob-grid widget changed, regenerate the sheet with `node tools/param-pages/widget_sheet.mjs --manual` — `tests/host/test_widget_sheet.sh` fails until the `docs/` half is current, and `--manual` also rewrites the manual's generated widget section and its images (skipped silently when the sibling repo is not checked out, so it is safe on any machine).
 5. **Help files**: update `help.json` in modified tool modules
-6. **Module catalog**: bump `min_host_version` for modules depending on new host features
+6. **Module catalog**: bump `min_host_version` for modules depending on new host features — in the catalog entry AND in the module's own `module.json`, which the manager and the host check on every install and load path (`src/host/host_version.h`, `src/shared/host_compat.mjs`)
 7. **Commit + tag**: `git tag v0.X.0 && git push --tags`
 8. **Release notes**: `gh release edit` with concise bullets
 

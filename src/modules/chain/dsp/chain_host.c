@@ -16,6 +16,7 @@
 #include <errno.h>
 #include "chain_internal.h"
 #include "host/split_voices_parse.h"
+#include "host/host_version.h"
 
 
 /* ============================================================================
@@ -239,7 +240,7 @@ void v2_unload_all_audio_fx(chain_instance_t *inst) {
         inst->fx_is_v2[i] = 0;
         inst->fx_on_midi[i] = NULL;
         inst->fx_param_counts[i] = 0;
-        inst->mod_param_refresh_ms_fx[i] = 0;
+        inst->mod_param_refresh_fx[i] = (chain_param_refresh_t){0};
         inst->current_fx_modules[i][0] = '\0';
         inst->fx_ui_hierarchy[i][0] = '\0';
         inst->fx_bypassed[i] = 0;
@@ -262,6 +263,17 @@ int v2_load_audio_fx(chain_instance_t *inst, const char *fx_name) {
     snprintf(fx_path, sizeof(fx_path), "%s/../audio_fx/%s/%s.so",
              inst->module_dir, fx_name, fx_name);
     snprintf(fx_dir, sizeof(fx_dir), "%s/../audio_fx/%s", inst->module_dir, fx_name);
+
+    /* min_host_version newer than this host: refuse before dlopen (#643). */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_module_needs_newer_host(fx_dir, need, sizeof(need), have, sizeof(have))) {
+            snprintf(msg, sizeof(msg), "Audio FX %s needs Schwung %s (running %s): not loaded",
+                     fx_name, need, have);
+            v2_chain_log(inst, msg);
+            return -1;
+        }
+    }
 
     void *handle = dlopen(fx_path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
@@ -327,7 +339,7 @@ int v2_load_audio_fx(chain_instance_t *inst, const char *fx_name) {
         return -1;
     }
     parse_ui_hierarchy_cache(fx_dir, inst->fx_ui_hierarchy[slot], CHAIN_UI_HIERARCHY_LEN);
-    inst->mod_param_refresh_ms_fx[slot] = 0;
+    inst->mod_param_refresh_fx[slot] = (chain_param_refresh_t){0};
 
     inst->fx_count++;
 
@@ -763,7 +775,7 @@ static void v2_set_param_impl(void *instance, const char *key, const char *val) 
             }
             if (strcmp(subkey, "plugin_id") == 0) {
                 inst->fx_param_counts[fxi] = 0;
-                inst->mod_param_refresh_ms_fx[fxi] = 0;
+                inst->mod_param_refresh_fx[fxi] = (chain_param_refresh_t){0};
             }
             inst->dirty = 1;
         }

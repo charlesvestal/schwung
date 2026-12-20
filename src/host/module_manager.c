@@ -9,6 +9,7 @@
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include "module_manager.h"
+#include "host_version.h"
 
 /* Simple JSON parsing helpers (minimal, for module.json only) */
 static int json_get_string(const char *json, const char *key, char *out, int out_len) {
@@ -484,6 +485,18 @@ int mm_load_module(module_manager_t *mm, int index) {
         printf("mm: module '%s' requires API v%d, host supports v%d and v%d\n",
                info->id, info->api_version, MOVE_PLUGIN_API_VERSION, MOVE_PLUGIN_API_VERSION_2);
         return -1;
+    }
+
+    /* min_host_version newer than this host: refuse before anything loads
+     * (#643). Same check as the chain and shim load paths. */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_module_needs_newer_host(info->module_dir, need, sizeof(need),
+                                            have, sizeof(have))) {
+            printf("mm: module '%s' needs Schwung %s (running %s): not loaded\n",
+                   info->id, need, have);
+            return -1;
+        }
     }
 
     /* Check if DSP exists - DSP is optional for UI-only modules */

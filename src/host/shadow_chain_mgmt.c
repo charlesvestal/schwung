@@ -21,6 +21,7 @@
 #include "shadow_fx_key.h"    /* shadow_key_is_fx_module — header-only so tests/host can run it */
 #include "step_plock.h"       /* a held step button -> a phase, in one place */
 #include "fx_load_gate.h"     /* the load gate's three-state answer — header-only, likewise */
+#include "host_version.h"      /* min_host_version refusal before dlopen (#643) */
 #include "slot_load_job.h"    /* which slot writes load a module — header-only, likewise */
 #include "shim_worker.h"   /* shim_rt_audit_note_module, shim_param_slow */
 #include "param_slow.h"    /* attribute a serve that ate the frame — header-only */
@@ -1650,6 +1651,14 @@ int shadow_master_fx_slot_load(int slot, const char *dsp_path) {
  * synchronous loader again. */
 static int fx_slot_load_impl(master_fx_slot_t *s, const char *what, int idx,
                              const char *dsp_path, const char *config_json) {
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_dsp_needs_newer_host(dsp_path, need, sizeof(need), have, sizeof(have))) {
+            fprintf(stderr, "Shadow %s[%d]: %s needs Schwung %s (running %s): not loaded\n",
+                    what, idx, dsp_path, need, have);
+            return -1;
+        }
+    }
     s->handle = dlopen(dsp_path, RTLD_NOW | RTLD_LOCAL);
     if (!s->handle) {
         fprintf(stderr, "Shadow %s[%d]: failed to load %s: %s\n", what, idx, dsp_path, dlerror());
@@ -2452,7 +2461,19 @@ void shadow_master_fx_unload(void) {
  * re-read at shim init. */
 volatile int master_fx_midi_channel = FX_MIDI_CHANNEL_ALL;
 
-/* THE chokepoint for MIDI into Master FX.
+/* THE chokepoint for MIDI into Master FX AND the two send buses.
+ *
+ * The sends are fed here too (#680). They are hosted exactly like Master FX
+ * and every send position resolves `move_audio_fx_on_midi` through the same
+ * fx_slot_load_impl, but nothing ever called it: this loop walked
+ * shadow_master_fx_slots only, so a ducker on a reverb return never heard its
+ * trigger. Feeding them from the chokepoint, rather than from each of its
+ * three callers, gives the sends every rule Master FX already has — the
+ * cable-0 pad guard upstream, and the listen channel below.
+ *
+ * The sends use the MASTER BUS's listen channel. They have no MIDI Ch of
+ * their own: the send settings menu already says so, and the shim serves no
+ * send<N>:midi_channel.
  *
  * The channel filter lives HERE rather than at the call sites on purpose.
  * There are three of them — the shim's cable-0 MIDI_IN scan, and both
@@ -2471,6 +2492,14 @@ void shadow_master_fx_forward_midi(const uint8_t *msg, int len, int source) {
         master_fx_slot_t *s = &shadow_master_fx_slots[i];
         if (s->on_midi && s->instance) {
             s->on_midi(s->instance, msg, len, source);
+        }
+    }
+    for (int sb = 0; sb < SEND_BUSES; sb++) {
+        for (int i = 0; i < SEND_FX_SLOTS; i++) {
+            master_fx_slot_t *s = &shadow_send_fx_slots[sb][i];
+            if (s->on_midi && s->instance) {
+                s->on_midi(s->instance, msg, len, source);
+            }
         }
     }
 }

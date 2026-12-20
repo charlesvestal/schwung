@@ -236,7 +236,8 @@ function chainWorld(state) {
   const getModuleAbbrev = lift("getModuleAbbrev", ["moduleAbbrevCache"])(ABBREV_CACHE);
   const slotChainComponents = (i) => chainEditorComponents(chainConfigs[i] || emptyChain());
   const getSlotParamCached = lift("getSlotParamCached",
-    ["slotParamCache", "SLOT_PARAM_CACHE_TTL_MS", "getSlotParam"])({}, 5000, getSlotParam);
+    ["slotParamCache", "SLOT_PARAM_CACHE_TTL_MS", "getSlotParam",
+     "slotParamRetry", "SLOT_PARAM_RETRY_MIN_MS"])({}, 5000, getSlotParam, {}, 50);
 
   /* The CHAIN TARGET and the two draw helpers that take one -- shared with the
      Master FX editor. Lifted rather than restated: a target rebuilt here would

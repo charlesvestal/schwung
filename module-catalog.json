@@ -3074,6 +3074,24 @@
       "min_host_version": "1.4.0"
     },
     {
+      "id": "tinykaraoke",
+      "name": "TinyKaraoke",
+      "description": "Karaoke player with lyrics on screen and a live vocal chain. Plays MP3+G, UltraStar and MIDI karaoke songs, sings through pitch tune, harmony, echo and reverb, and has a speaker mode that guards against feedback. Guests can queue songs from their phones.",
+      "author": "fleshinachair",
+      "component_type": "overtake",
+      "subcategory": "performance-fx",
+      "tags": [
+        "has-remote-ui",
+        "needs-assets",
+        "vocal"
+      ],
+      "github_repo": "fleshinachair/tinykaraoke",
+      "default_branch": "main",
+      "asset_name": "TinyKaraoke.tar.gz",
+      "min_host_version": "1.10.0",
+      "requires": "Karaoke songs: MP3+G, UltraStar, or MIDI karaoke with a General MIDI soundfont. Import them from the browser page, or put them in the module's songs/ folder."
+    },
+    {
       "id": "moonds800",
       "name": "MOON DS800",
       "description": "Four-voice analogue-style polysynth: two oscillators with triangle wavefolders and a symmetry control, plus a sub oscillator an octave below osc 1 and noise. One resonant lowpass ladder filter per voice with its own contour and key tracking, and six modulation slots that route sources, including per-key pressure, to the filter cutoffs, resonance, pitch, pulse width, VCA and fold.",
