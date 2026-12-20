@@ -3012,7 +3012,7 @@
     {
       "id": "seque",
       "name": "Seque",
-      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks, with Moono, a built-in Moog-style mono synth: Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. A browser page (move.local:7700) for your projects and your gear's CC profiles, made straight from midi.guide charts",
+      "description": "16-track MIDI step sequencer for USB gear and Move's own tracks, with two built-in synths, Moono (a Moog-style mono synth) and Dromo (a drum synth with its own sequencer and patch bay): Notes, Chords, Arp, Euclid, Gen, GEARS and Drum modes, 8 patterns a track, grooves, per-track CC knobs and LFOs, recording and Capture. A browser page (move.local:7700) for your projects and your gear's CC profiles, made straight from midi.guide charts",
       "author": "jmattchan",
       "component_type": "tool",
       "subcategory": "sequencer",
