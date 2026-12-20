@@ -21,6 +21,7 @@
 #include "shadow_fx_key.h"    /* shadow_key_is_fx_module — header-only so tests/host can run it */
 #include "step_plock.h"       /* a held step button -> a phase, in one place */
 #include "fx_load_gate.h"     /* the load gate's three-state answer — header-only, likewise */
+#include "host_version.h"      /* min_host_version refusal before dlopen (#643) */
 #include "slot_load_job.h"    /* which slot writes load a module — header-only, likewise */
 #include "shim_worker.h"   /* shim_rt_audit_note_module, shim_param_slow */
 #include "param_slow.h"    /* attribute a serve that ate the frame — header-only */
@@ -1650,6 +1651,14 @@ int shadow_master_fx_slot_load(int slot, const char *dsp_path) {
  * synchronous loader again. */
 static int fx_slot_load_impl(master_fx_slot_t *s, const char *what, int idx,
                              const char *dsp_path, const char *config_json) {
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_dsp_needs_newer_host(dsp_path, need, sizeof(need), have, sizeof(have))) {
+            fprintf(stderr, "Shadow %s[%d]: %s needs Schwung %s (running %s): not loaded\n",
+                    what, idx, dsp_path, need, have);
+            return -1;
+        }
+    }
     s->handle = dlopen(dsp_path, RTLD_NOW | RTLD_LOCAL);
     if (!s->handle) {
         fprintf(stderr, "Shadow %s[%d]: failed to load %s: %s\n", what, idx, dsp_path, dlerror());

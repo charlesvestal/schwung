@@ -26,6 +26,7 @@
  */
 
 #include "chain_internal.h"
+#include "host/host_version.h"
 
 /* ============================================================ audio FX == */
 
@@ -83,6 +84,21 @@ static char *read_module_json(const char *dir)
     return buf;
 }
 
+/* A module whose module.json names a newer min_host_version than this host
+ * is refused before dlopen and the position stays empty, as a failed dlopen
+ * leaves it (#643). Returns 1 when refused. */
+static int refuse_newer_host(chain_instance_t *inst, const char *what,
+                             const char *name, const char *dir)
+{
+    char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN], msg[256];
+    if (!schwung_module_needs_newer_host(dir, need, sizeof(need), have, sizeof(have)))
+        return 0;
+    snprintf(msg, sizeof(msg), "%s %s needs Schwung %s (running %s): not loaded",
+             what, name, need, have);
+    v2_chain_log(inst, msg);
+    return 1;
+}
+
 static void fx_stage(chain_instance_t *inst, const char *fx_name, fx_stage_t *st)
 {
     char msg[256], fx_path[MAX_PATH_LEN], fx_dir[MAX_PATH_LEN];
@@ -105,6 +121,8 @@ static void fx_stage(chain_instance_t *inst, const char *fx_name, fx_stage_t *st
 
     snprintf(fx_path, sizeof(fx_path), "%s/../audio_fx/%s/%s.so", inst->module_dir, fx_name, fx_name);
     snprintf(fx_dir, sizeof(fx_dir), "%s/../audio_fx/%s", inst->module_dir, fx_name);
+
+    if (refuse_newer_host(inst, "Audio FX", fx_name, fx_dir)) return;
 
     void *handle = dlopen(fx_path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
@@ -359,6 +377,7 @@ static void mfx_stage(chain_instance_t *inst, const char *fx_name, mfx_stage_t *
     }
     snprintf(fx_path, sizeof(fx_path), "%s/../midi_fx/%s/dsp.so", inst->module_dir, fx_name);
     snprintf(fx_dir, sizeof(fx_dir), "%s/../midi_fx/%s", inst->module_dir, fx_name);
+    if (refuse_newer_host(inst, "MIDI FX", fx_name, fx_dir)) return;
     snprintf(msg, sizeof(msg), "Loading MIDI FX: %s", fx_path);
     v2_chain_log(inst, msg);
 

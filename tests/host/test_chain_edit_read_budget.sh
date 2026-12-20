@@ -328,7 +328,9 @@ function world() {
      "PICKER_FILTER_ID", "ModuleLists", "componentSelectFilter",
      "pickerEligibleLists", "scanModulesForType", "enterComponentSelect",
      /* ...and the sort row beside it, the same way. */
-     "PICKER_SORT_ID", "componentSelectSort", "ModuleCategories"])(
+     "PICKER_SORT_ID", "componentSelectSort", "ModuleCategories",
+     /* The min_host_version refusal (#643): no fixture module declares one. */
+     "refuseIfNeedsHost"])(
     slotChainComponents, 0, w.picker.selectedChainComponent, w.picker.availableModules,
     w.picker.selectedModuleIndex, isChainModuleKey, noop, VIEWS, getChainComponentModule,
     w.chainConfigs, noop, getComponentParamPrefix, noop,
@@ -337,7 +339,8 @@ function world() {
     noop, false, pend.pendingChainInsertFor, pend.cancelPendingChainInsert,
     applyChainComponentPick,
     "__list_filter__", null, null, noop, noop, noop,
-    "__sort__", "A-Z", { isCategoryHeader: (r) => !!(r && r.type === "divider") })();
+    "__sort__", "A-Z", { isCategoryHeader: (r) => !!(r && r.type === "divider") },
+    () => false)();
 
   /*
    * The `+` click, lifted out of the CHAIN_EDIT jog-click switch.

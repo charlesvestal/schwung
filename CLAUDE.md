@@ -2286,7 +2286,7 @@ inline is how this file got to 151 KB.
    `docs/CHAIN.md`, `docs/DIAGNOSTICS.md`) and add a bullet to `CLAUDE.md`'s hook
    for it — **not** the prose itself. Then `docs/API.md`, `docs/MODULES.md`, `src/shared/help_content.json`, and `../schwung-catalog-site/manual.html` for new features / changed behavior. If a knob-grid widget changed, regenerate the sheet with `node tools/param-pages/widget_sheet.mjs --manual` — `tests/host/test_widget_sheet.sh` fails until the `docs/` half is current, and `--manual` also rewrites the manual's generated widget section and its images (skipped silently when the sibling repo is not checked out, so it is safe on any machine).
 5. **Help files**: update `help.json` in modified tool modules
-6. **Module catalog**: bump `min_host_version` for modules depending on new host features
+6. **Module catalog**: bump `min_host_version` for modules depending on new host features — in the catalog entry AND in the module's own `module.json`, which the manager and the host check on every install and load path (`src/host/host_version.h`, `src/shared/host_compat.mjs`)
 7. **Commit + tag**: `git tag v0.X.0 && git push --tags`
 8. **Release notes**: `gh release edit` with concise bullets
 

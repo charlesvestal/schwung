@@ -16,6 +16,7 @@
 #include <errno.h>
 #include "chain_internal.h"
 #include "host/split_voices_parse.h"
+#include "host/host_version.h"
 
 
 /* ============================================================================
@@ -262,6 +263,17 @@ int v2_load_audio_fx(chain_instance_t *inst, const char *fx_name) {
     snprintf(fx_path, sizeof(fx_path), "%s/../audio_fx/%s/%s.so",
              inst->module_dir, fx_name, fx_name);
     snprintf(fx_dir, sizeof(fx_dir), "%s/../audio_fx/%s", inst->module_dir, fx_name);
+
+    /* min_host_version newer than this host: refuse before dlopen (#643). */
+    {
+        char need[SCHWUNG_VERSION_STR_LEN], have[SCHWUNG_VERSION_STR_LEN];
+        if (schwung_module_needs_newer_host(fx_dir, need, sizeof(need), have, sizeof(have))) {
+            snprintf(msg, sizeof(msg), "Audio FX %s needs Schwung %s (running %s): not loaded",
+                     fx_name, need, have);
+            v2_chain_log(inst, msg);
+            return -1;
+        }
+    }
 
     void *handle = dlopen(fx_path, RTLD_NOW | RTLD_LOCAL);
     if (!handle) {
