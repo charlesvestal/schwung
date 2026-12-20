@@ -1698,6 +1698,18 @@ parser ended an entry at its first `}`, so dr32's `kit` (a filepath with nested
 browser hooks) came out as a float knob plus two phantom params. Entries past
 the 256-entry table are dropped with a log line (forge: 345 declared).
 
+**A miss on a dropped (or undeclared) key does not re-parse** (#711). A
+metadata miss in `find_param_by_key` asks the module for `chain_params` again
+(throttled to `MOD_PARAM_CACHE_REFRESH_MS`), in case its parameters changed at
+runtime. A key the table cannot hold missed every time, so a lane driving one
+re-parsed the whole answer on the SPI callback four times a second -- ~23 ms
+each on the Move for a 309-key module, logged as `param-slow: ... synth:mac1`.
+The refresh now hashes the answer (`chain_param_refresh_t.json_hash`) and
+parses only when it changed, so the steady-state miss costs one `get_param`
+and a hash. The hash lives in ONE struct with the throttle timestamp, so every
+site that replaces a position's table resets both with one assignment, and the
+struct is permuted with the table on `fx:move`.
+
 Every position resolves this way -- synth, `fx<N>` and `midi_fx<N>` -- through
 one `chain_child_keys_t` per position (templates + a 32-entry alias cache,
 == LANE_MAX, round-robin when full, checked BEFORE the full scan). An alias
