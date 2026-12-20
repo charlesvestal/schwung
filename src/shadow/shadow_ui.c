@@ -711,6 +711,15 @@ static JSValue js_shadow_get_selected_slot(JSContext *ctx, JSValueConst this_val
     return JS_NewInt32(ctx, shadow_control->selected_slot);
 }
 
+/* shadow_get_track_window() -> int
+ * Move's Session track window: Track button k selects Move track window + k.
+ * 0 on a 4-track set. */
+static JSValue js_shadow_get_track_window(JSContext *ctx, JSValueConst this_val, int argc, JSValueConst *argv) {
+    (void)this_val; (void)argc; (void)argv;
+    if (!shadow_control) return JS_NewInt32(ctx, 0);
+    return JS_NewInt32(ctx, shadow_control->track_window);
+}
+
 /* shadow_get_ui_slot() -> int
  * Returns the UI-highlighted slot (0-3) set by shim for jump target.
  */
@@ -3873,6 +3882,7 @@ static void init_javascript(JSRuntime **prt, JSContext **pctx) {
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_open_tool_cmd",
         JS_NewCFunction(ctx, js_shadow_get_open_tool_cmd, "shadow_get_open_tool_cmd", 0));
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_selected_slot", JS_NewCFunction(ctx, js_shadow_get_selected_slot, "shadow_get_selected_slot", 0));
+    JS_SetPropertyStr(ctx, global_obj, "shadow_get_track_window", JS_NewCFunction(ctx, js_shadow_get_track_window, "shadow_get_track_window", 0));
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_ui_slot", JS_NewCFunction(ctx, js_shadow_get_ui_slot, "shadow_get_ui_slot", 0));
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_shift_held", JS_NewCFunction(ctx, js_shadow_get_shift_held, "shadow_get_shift_held", 0));
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_display_mode", JS_NewCFunction(ctx, js_shadow_get_display_mode, "shadow_get_display_mode", 0));

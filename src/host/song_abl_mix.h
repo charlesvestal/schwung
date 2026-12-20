@@ -17,6 +17,10 @@
  * at exactly two moments — boot and set load, when Move has just read it —
  * which are the only places this is called.
  *
+ * A set has at least 4 tracks, and up to 8 are read: tracks 1-4 feed the
+ * slots, and a solo on tracks 5 and up silences them (song_abl_mix_outside_solo). Tracks past 8 are
+ * ignored.
+ *
  * Pure: operates on a NUL-terminated buffer, no allocation, no I/O.
  */
 #ifndef SONG_ABL_MIX_H
@@ -24,15 +28,18 @@
 
 #include <string.h>
 
-#define SONG_ABL_MIX_TRACKS 4
+#define SONG_ABL_MIX_TRACKS 4        /* tracks with a slot: a whole answer needs these */
+#define SONG_ABL_MIX_MAX_TRACKS 8
 #define SONG_ABL_MIX_MAXDEPTH 64
 
-/* Returns how many tracks carried a mixer.speakerOn (0 = nothing usable).
- * muted_out / soloed_out are zeroed first; entries past the count stay 0. */
-static inline int song_abl_mix_parse(const char *s, int muted_out[SONG_ABL_MIX_TRACKS],
-                                     int soloed_out[SONG_ABL_MIX_TRACKS])
+/* Returns how many tracks carried a mixer.speakerOn, up to 8 (the highest
+ * such track + 1; 0 = nothing usable). Below SONG_ABL_MIX_TRACKS is not a
+ * whole answer. muted_out / soloed_out are zeroed first; entries past the
+ * count stay 0. */
+static inline int song_abl_mix_parse(const char *s, int muted_out[SONG_ABL_MIX_MAX_TRACKS],
+                                     int soloed_out[SONG_ABL_MIX_MAX_TRACKS])
 {
-    for (int i = 0; i < SONG_ABL_MIX_TRACKS; i++) { muted_out[i] = 0; soloed_out[i] = 0; }
+    for (int i = 0; i < SONG_ABL_MIX_MAX_TRACKS; i++) { muted_out[i] = 0; soloed_out[i] = 0; }
     if (!s) return 0;
 
     /* What each open container is, by the key that opened it. */
@@ -89,7 +96,7 @@ static inline int song_abl_mix_parse(const char *s, int muted_out[SONG_ABL_MIX_T
         }
         if ((c == 't' && strncmp(p, "true", 4) == 0) || (c == 'f' && strncmp(p, "false", 5) == 0)) {
             int v = (c == 't');
-            if (lit_key != C_OTHER && track >= 0 && track < SONG_ABL_MIX_TRACKS) {
+            if (lit_key != C_OTHER && track >= 0 && track < SONG_ABL_MIX_MAX_TRACKS) {
                 if (lit_key == C_SPEAKER) {
                     muted_out[track] = !v;
                     if (track + 1 > found) found = track + 1;
@@ -105,6 +112,15 @@ static inline int song_abl_mix_parse(const char *s, int muted_out[SONG_ABL_MIX_T
         if (c == ',') { lit_key = C_OTHER; pending = C_OTHER; }
     }
     return found;
+}
+
+/* 1 if a track with no slot (5..n) is soloed. Move's solo is global, so that
+ * silences every slot (shadow_apply_outside_solo). n is the parse's count. */
+static inline int song_abl_mix_outside_solo(const int soloed[SONG_ABL_MIX_MAX_TRACKS], int n)
+{
+    for (int t = SONG_ABL_MIX_TRACKS; t < n && t < SONG_ABL_MIX_MAX_TRACKS; t++)
+        if (soloed[t]) return 1;
+    return 0;
 }
 
 #endif /* SONG_ABL_MIX_H */

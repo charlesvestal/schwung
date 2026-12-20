@@ -26,7 +26,8 @@ static move_model_t model(void)
     m.master_valid = 1; m.master_db = -6.0; m.selected_track = 2;
     m.groove = 0.25; m.clock_sync = 0; m.input_monitor = 1; m.root_note = 9;
     strcpy(m.scale, "Dorian"); m.global_quant = 4;
-    for (int t = 0; t < MM_TRACKS; t++) {
+    m.n_tracks = 4;
+    for (int t = 0; t < 4; t++) {
         m.track[t].mixer_valid = 1; m.track[t].volume = -3.0 * t; m.track[t].color_id = 10 + t;
         m.track[t].type = 1; m.track[t].selected = (t == 2);
     }
@@ -58,6 +59,20 @@ static void test_build(void)
     CHECK(o.global_quant_name[0] == 0 && o.scale[0] == 0 && o.playing == 255 && o.song_beats < 0);
     CHECK(o.master_db <= -1000 && o.track[0].muted == 255 && o.track[0].volume_db <= -1000);
     CHECK(o.track[0].color_id == -1);
+
+    /* A set with 8 tracks: track 5 selected has no move_info track, so the
+     * selection reads unknown; tracks 1-4 are still reported. */
+    m = model();
+    m.n_tracks = 8;
+    m.track[2].selected = 0;
+    m.track[4].selected = 1; m.track[4].type = 1; m.track[4].mixer_valid = 1;
+    m.selected_track = 4;
+    move_info_build(&m, 1, &o);
+    CHECK(o.valid == 1 && o.selected_track == -1);
+    CHECK(o.track[0].color_id == 10 && o.track[3].soloed == 1 && o.track[2].selected == 0);
+    m.selected_track = 3;
+    move_info_build(&m, 1, &o);
+    CHECK(o.selected_track == 3);
 
     /* Not live: everything unknown, whatever the model held. */
     m = model();

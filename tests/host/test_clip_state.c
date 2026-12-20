@@ -55,6 +55,42 @@ static void test_pad_decode(void)
     CHECK(!clip_pad_decode(20, &t, &s), "step note 20 must not decode as a pad");
 }
 
+/* A set with more than 4 tracks scrolls the Session grid: pad row r is track window + r,
+ * and only the slot tracks (0-3) are kept. Synthetic: the row arithmetic is
+ * the claim, measured on the device (1 track per Up/Down press). */
+static void test_track_window_offsets_rows(void)
+{
+    printf("track window: row r is track window + r\n");
+    clip_state_t st; clip_state_reset(&st);
+    CHECK(st.track_window == 0, "reset leaves window %d, want 0", st.track_window);
+
+    st.track_window = 2;
+    clip_state_on_led(&st, 0x9E, 93, 122, 480, 1, 1);   /* row 0 -> track 2 */
+    clip_state_on_led(&st, 0x99, 93, 122, 500, 1, 1);
+    CHECK(st.tracks[2].clip_slot == 1 && st.tracks[2].anchor_valid && st.tracks[2].anchor_pulse == 500,
+          "row 0 at window 2 should be track 3 slot 1: slot=%d valid=%d",
+          st.tracks[2].clip_slot, st.tracks[2].anchor_valid);
+    CHECK(st.tracks[0].clip_slot == -1, "track 1 must not see row 0 at window 2 (slot=%d)",
+          st.tracks[0].clip_slot);
+
+    /* Row 2 at window 2 is track 5: no slot, dropped. */
+    clip_state_on_led(&st, 0x9E, 78, 122, 480, 1, 1);
+    clip_state_on_led(&st, 0x99, 78, 122, 500, 1, 1);
+    for (int t = 0; t < CLIP_TRACKS; t++)
+        CHECK(t == 2 || st.tracks[t].clip_slot == -1, "track %d took a track 5 pad (slot=%d)",
+              t + 1, st.tracks[t].clip_slot);
+    CHECK(st.queued_slot[0] == -1 && st.queued_slot[1] == -1 && st.queued_slot[3] == -1,
+          "a track 5 queue landed on a slot track");
+
+    /* Window 4 (tracks 5-8 on screen): nothing reaches a slot track. */
+    clip_state_t s2; clip_state_reset(&s2);
+    s2.track_window = 4;
+    clip_state_on_led(&s2, 0x9E, 93, 122, 480, 1, 1);
+    clip_state_on_led(&s2, 0x99, 93, 122, 500, 1, 1);
+    for (int t = 0; t < CLIP_TRACKS; t++)
+        CHECK(s2.tracks[t].clip_slot == -1, "window 4 reached track %d", t + 1);
+}
+
 static void test_grid_refresh_matches_song_abl(void)
 {
     printf("grid refresh identifies the four playing clips (vs Song.abl)\n");
@@ -831,6 +867,7 @@ int main(void)
     test_chosen_clip_on_a_stopped_track_anchors();
     test_unwitnessed_slot_change_does_not_anchor();
     test_pad_decode();
+    test_track_window_offsets_rows();
     test_grid_refresh_matches_song_abl();
     test_launch_sets_anchor();
     test_measured_launch_lags_all_snap();

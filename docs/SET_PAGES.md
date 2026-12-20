@@ -10,8 +10,10 @@ inactive pages; the loaded page is read-only. It reads and writes the same
 Both sides take an exclusive `flock` on `schwung/.set-pages.lock`:
 
 - The device's switch thread takes it before it publishes the new page and
-  holds it until `set_pages/current_page.txt` is written.
-- The manager takes it for a load and for the whole of a save.
+  holds it until the switch is recorded in `set_pages/pending_switch.txt`.
+- The shim's constructor takes it again while it carries the switch out.
+- The manager takes it for a load and for the whole of a save, and refuses
+  both while `pending_switch.txt` exists.
 
 Without that shared lock, a manager save that started during the device's
 D-Bus save window still saw the target page as inactive: it moved the page's
@@ -22,6 +24,29 @@ The manager refuses a load or save while the device holds the lock, and the
 device waits (in its background thread, never the MIDI thread) for a manager
 save. A save whose revision no longer matches is rejected with
 `pages changed; refresh and try again`.
+
+## A switch moves folders only after Move has exited
+
+Move saves its open song when it gets SIGTERM, and again about 10 s after it
+loads a song, to whichever folder sits at that song's slot. The switch used to
+move the folders and then restart Move, so a save in that window wrote the old
+page's song into the new page's Set at the same slot (#764 -- three Sets lost
+on one device; reproduced on hardware by switching back 4 s after a load).
+
+The switch thread now saves via D-Bus, writes `pending_switch.txt`
+(`OLD NEW PHASE`) and restarts Move. It moves nothing. The shim's constructor
+runs `set_pages_apply_pending_switch()` before Move's `main()`, so the previous
+Move has exited and the new one has not read `Sets/` yet. It only acts inside
+`MoveOriginal`: `LD_PRELOAD` is inherited by every shell Move starts.
+
+`PHASE` is rewritten before each step that cannot be repeated: 0 nothing moved,
+1 old page's xattrs saved, 2 old page's folders stashed. A power cut mid-swap
+resumes where it stopped; re-saving xattrs from a half-empty `Sets/` would drop
+the slots of the Sets already stashed. The constructor runs before the host
+callbacks exist, so this path uses no `host.*` call: `chown` and `mkdir -p` are
+done in C, and log lines are held until `set_pages_init()`.
+`tests/host/test_set_page_pending_switch.sh` runs the swap against a scratch
+tree (Linux) and pins that the thread moves no folders.
 
 ## Metadata
 

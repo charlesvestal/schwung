@@ -17,6 +17,9 @@
 /* Shared with Schwung Manager's Set Pages editor. The switch thread holds it
  * from before it publishes the new page until current_page.txt is written. */
 #define SET_PAGES_LOCK_PATH "/data/UserData/schwung/.set-pages.lock"
+/* A page switch is recorded here and carried out when the shim next starts,
+ * after Move has exited (#764). Its presence also blocks manager saves. */
+#define SET_PAGES_PENDING_NAME "pending_switch.txt"
 #define SET_PAGES_TOTAL 8
 #define SET_PAGE_OVERLAY_FRAMES 120  /* ~2 seconds at 60fps */
 
@@ -124,5 +127,15 @@ int set_page_read_persisted(void);
 
 /* Change to a new set page (non-blocking: spawns background thread) */
 void shadow_change_set_page(int new_page);
+
+/* Carry out a recorded page switch. Called from the shim's constructor, before
+ * Move reads Sets/; does nothing outside MoveOriginal or with nothing pending. */
+void set_pages_apply_pending_switch(void);
+
+/* The swap itself, exposed for tests. set_pages_apply_pending() skips the
+ * process check; set_pages_set_root_for_test() points it at a scratch tree. */
+int set_pages_apply_pending(void);
+int set_pages_run_swap(int old_page, int new_page, int phase);
+void set_pages_set_root_for_test(const char *root);
 
 #endif /* SHADOW_SET_PAGES_H */

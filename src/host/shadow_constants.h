@@ -845,7 +845,7 @@ typedef struct shadow_control_t {
     volatile uint16_t step_menu_len_c;          /* held note's length, hundredths of a step */
     volatile uint8_t step_menu_page[16];
     volatile uint8_t step_menu_flags;           /* SM_FLAG_* */
-    volatile uint8_t step_menu_track;           /* 0..3, the track the page is on */
+    volatile uint8_t step_menu_track;           /* 0..7, the Move track the page is on */
     /* A step holding SEVERAL notes (a chord) is a RANGE, as Move shows it:
      * step_menu_len_c / step_menu_vel are the minimum, these the maximum. */
     volatile uint8_t step_menu_vel_max;
@@ -855,6 +855,11 @@ typedef struct shadow_control_t {
      * what the bars show once Move rolls percentages itself.
      * APPENDED, for the reason stated on pad_observe. */
     volatile uint8_t step_menu_prob[16];
+    /* MOVE'S SESSION TRACK WINDOW on a set with more than 4 tracks: Track
+     * button k selects Move track track_window + k (track_window.h). 0 on a
+     * 4-track set. The shim writes it; shadow_ui reads it to map a Track
+     * button to a slot. APPENDED, for the reason stated on pad_observe. */
+    volatile uint8_t track_window;
 } shadow_control_t;
 
 #define SM_CELL_EMPTY 255
