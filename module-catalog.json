@@ -435,6 +435,18 @@
       "min_host_version": "0.3.0"
     },
     {
+      "id": "orbit-rooms",
+      "name": "Orbit Rooms",
+      "description": "Stereo spatial effect with moving paths, fixed placement, Doppler, and algorithmic room reverb",
+      "author": "Andre Louis (OnjMusic)",
+      "component_type": "audio_fx",
+      "subcategory": "reverb",
+      "github_repo": "OnjLouis/orbit-rooms",
+      "default_branch": "main",
+      "asset_name": "orbit-rooms-module.tar.gz",
+      "min_host_version": "1.9.2"
+    },
+    {
       "id": "tapedelay",
       "name": "TapeDelay",
       "description": "Tape delay with flutter and tone shaping. Light on CPU — fits on every slot.",
@@ -545,6 +557,21 @@
       "default_branch": "main",
       "asset_name": "hera-module.tar.gz",
       "min_host_version": "0.3.0"
+    },
+    {
+      "id": "harmonic-thread",
+      "name": "Harmonic Thread",
+      "description": "Additive and phase-modulated synth with 128 Factory presets, 128 GM instruments, and eight drum kits",
+      "author": "Andre Louis (OnjMusic)",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": [
+        "drums"
+      ],
+      "github_repo": "OnjLouis/harmonic-thread",
+      "default_branch": "main",
+      "asset_name": "harmonic-thread-module.tar.gz",
+      "min_host_version": "1.9.2"
     },
     {
       "id": "surge",
