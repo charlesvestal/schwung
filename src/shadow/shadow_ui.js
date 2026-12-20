@@ -1169,6 +1169,24 @@ const SLOT_PARAM_CACHE_TTL_MS = 500;
 let slotParamCache = {};   /* "slot:key" -> {module, value, ts} */
 
 /*
+ * When a failed read may be asked again: "slot:key" -> {module, at, wait}.
+ *
+ * A key the module does not implement comes back null, not "": the plugin
+ * returns -1, the shim flags an error and the JS binding reports that the
+ * same way as a timeout. So a module with no `name`, `preset_name` or
+ * `preset` (prepiano, #187) cost three ~2.8 ms round trips on every chain
+ * editor frame while its box was focused -- the very cost this cache was
+ * added to remove, back again once failed reads stopped being cached.
+ *
+ * A failure is still never stored as a value. It only delays the next ask,
+ * starting short and doubling up to the TTL, so a real stall (granny loading
+ * its WAV) is retried quickly and an unimplemented key costs ~2 reads/sec
+ * instead of ~90.
+ */
+const SLOT_PARAM_RETRY_MIN_MS = 50;
+let slotParamRetry = {};
+
+/*
  * Cached slot-param read for DRAW paths only. Returns the same value a bare
  * getSlotParam would, including null.
  *
@@ -1183,6 +1201,11 @@ function getSlotParamCached(slot, key, moduleId) {
     const now = Date.now();
     if (hit && hit.module === moduleId && (now - hit.ts) < SLOT_PARAM_CACHE_TTL_MS) {
         return hit.value;
+    }
+    const known = (hit && hit.module === moduleId) ? hit.value : null;
+    const retry = slotParamRetry[ck];
+    if (retry && retry.module === moduleId && now < retry.at) {
+        return known;
     }
     const value = getSlotParam(slot, key);
 
@@ -1210,9 +1233,14 @@ function getSlotParamCached(slot, key, moduleId) {
      * draw a blank it will only redraw on the next frame anyway.
      */
     if (value === null || value === undefined) {
+        const prev = (retry && retry.module === moduleId) ? retry.wait : 0;
+        const wait = Math.min(SLOT_PARAM_CACHE_TTL_MS,
+                              prev > 0 ? prev * 2 : SLOT_PARAM_RETRY_MIN_MS);
+        slotParamRetry[ck] = { module: moduleId, at: now + wait, wait };
         return (hit && hit.module === moduleId) ? hit.value : value;
     }
 
+    delete slotParamRetry[ck];
     slotParamCache[ck] = { module: moduleId, value, ts: now };
     return value;
 }
