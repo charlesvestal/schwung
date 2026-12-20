@@ -94,7 +94,7 @@ void move_info_build(const move_model_t *m, int live, move_info_t *o)
     if (m->groove >= 0 && isfinite(m->groove)) o->groove = (float)m->groove;
     if (m->master_valid && isfinite(m->master_db)) o->master_db = (float)m->master_db;
     copy_str(o->scale, sizeof o->scale, m->scale);
-    for (int t = 0; t < MOVE_INFO_TRACKS && t < MM_TRACKS; t++) {
+    for (int t = 0; t < MOVE_INFO_TRACKS; t++) {       /* tracks 0-3 exist in every valid set */
         const mm_track_t *S = &m->track[t];
         move_info_track_t *T = &o->track[t];
         copy_str(T->name, sizeof T->name, S->name);

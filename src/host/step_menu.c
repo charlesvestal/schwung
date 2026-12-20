@@ -69,7 +69,7 @@ void step_menu_publish_page(const move_model_t *m, const mm_note_t *notes, int n
     /* Outside the validity test: the card needs it even with no page. */
     w.native_chance = m && m->native_chance;
     if (m && m->valid && ref && ref->valid && n >= 0 && notes &&
-        ref->track >= 0 && ref->track < MM_TRACKS && ref->slot >= 0 && ref->slot < MM_SLOTS &&
+        ref->track >= 0 && ref->track < MM_MAX_TRACKS && ref->slot >= 0 && ref->slot < MM_SLOTS &&
         m->step_beats > 0.0) {
         const mm_clip_t *c = &m->track[ref->track].slot[ref->slot];
         if (c->exists && c->scroll >= 0.0) {
@@ -170,10 +170,10 @@ static int selected_voice_pitch(void)
  * that shares the pitch being played, which is not a selection. */
 static int scope_voice(const sm_page_t *pg)
 {
-    static int latched[MM_TRACKS] = { -1, -1, -1, -1 };
+    static int latched[MM_MAX_TRACKS] = { -1, -1, -1, -1, -1, -1, -1, -1 };
     const int now = selected_voice_pitch();
     if (pg->drum_rack == 0) return -1;
-    if (pg->drum_rack == 1 && pg->track >= 0 && pg->track < MM_TRACKS) {
+    if (pg->drum_rack == 1 && pg->track >= 0 && pg->track < MM_MAX_TRACKS) {
         if (now >= 0) latched[pg->track] = now;
         return latched[pg->track];
     }

@@ -49,11 +49,15 @@ cat > "$TMP/probe.c" <<'EOF'
 #include <stdio.h>
 #include "link_audio.h"
 int main(void) {
-    printf("%d %d %d %d\n",
+    printf("%d %d %d %d %d %d %d %zu\n",
            LINK_AUDIO_IN_RING_SAMPLES,
            LINK_AUDIO_IN_RING_MASK,
            LINK_AUDIO_IN_CATCHUP_SAMPLES,
-           LINK_AUDIO_IN_BLOCK_SAMPLES);
+           LINK_AUDIO_IN_BLOCK_SAMPLES,
+           LINK_AUDIO_IN_SLOT_COUNT,
+           LINK_AUDIO_IN_TRACK_COUNT,
+           LINK_AUDIO_IN_MAIN_IDX,
+           sizeof(link_audio_in_shm_t));
     return 0;
 }
 EOF
@@ -64,7 +68,7 @@ if ! cc -I src/host -o "$TMP/probe" "$TMP/probe.c" 2>"$TMP/err"; then
     exit 1
 fi
 
-read -r RING MASK CATCHUP BLOCK < <("$TMP/probe")
+read -r RING MASK CATCHUP BLOCK SLOTS TRACKS MAIN SHMSIZE < <("$TMP/probe")
 
 ring_ms=$(( RING * 1000 / 2 / RATE ))
 catchup_ms=$(( CATCHUP * 1000 / 2 / RATE ))
@@ -72,6 +76,7 @@ catchup_ms=$(( CATCHUP * 1000 / 2 / RATE ))
 echo "link audio IN ring sizing"
 echo "  ring    = $RING stereo samples (${ring_ms} ms)"
 echo "  catchup = $CATCHUP stereo samples (${catchup_ms} ms)"
+echo "  rings   = $SLOTS ($TRACKS tracks + Main at $MAIN), segment $SHMSIZE bytes"
 echo
 
 # --- 1. power of two, or the mask silently corrupts the wrap ----------------
@@ -124,6 +129,22 @@ if [ "${VER:-0}" -ge 3 ]; then
     ok "SHM version is $VER (>= 3, bumped for the ring resize)"
 else
     bad "SHM version is ${VER:-unset} — the ring grew, so an old sidecar's segment is too SHORT for our mapping (SIGBUS). Bump it."
+fi
+
+# --- 6b. one ring per Move track, 8 of them, then Main -----------------------
+# Move publishes one Link Audio channel per track ("<n>-MIDI" / "<n>-Audio")
+# plus "Main"; we keep rings for up to 8 tracks. With rings for 4, tracks past
+# 4 were subscribed and thrown away under Move->Schwung. Going 5 -> 9 rings needed a
+# version bump (4) for the same short-segment reason as the ring resize.
+if [ "$TRACKS" -eq 8 ] && [ "$SLOTS" -eq $(( TRACKS + 1 )) ] && [ "$MAIN" -eq "$TRACKS" ]; then
+    ok "rings: 8 tracks at 0-7, Main at 8"
+else
+    bad "rings: tracks=$TRACKS slots=$SLOTS main=$MAIN -- expected 8 tracks, 9 slots, Main at 8"
+fi
+if [ "${VER:-0}" -ge 4 ]; then
+    ok "SHM version $VER >= 4, bumped for 9 rings"
+else
+    bad "SHM version ${VER:-unset} was not bumped for the 9-ring layout -- an old 5-ring segment is SHORTER than our mapping"
 fi
 
 # magic/version must remain the first two fields, or the version check itself

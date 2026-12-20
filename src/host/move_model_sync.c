@@ -19,6 +19,11 @@
 #include "shadow_dbus.h"          /* shadow_metronome_on */
 #include <math.h>
 
+/* Only Move tracks 0-3 have a Schwung slot. Mixer events and selections on
+ * tracks from index 4 up are dropped here, never mapped to a slot. */
+#define MMS_SLOT_TRACKS SHADOW_CHAIN_INSTANCES
+_Static_assert(MMS_SLOT_TRACKS <= MM_MIN_TRACKS, "every slot has a Move track in any valid set");
+
 /* Move rewrites Settings.json within ~12 ms of the document swap completing
  * (measured 2026-09-28). A dedupe ("same set as before") is only trusted from
  * a read taken this long after the edge; an earlier one may still see the
@@ -69,7 +74,7 @@ int move_model_sync_misaligned(void)
  * could disagree with the flags. So the reader only POSTS; the SPI thread,
  * the one writer, applies (move_model_sync_apply_pending). */
 enum { MOP_LEVELS = 1, MOP_MUTE, MOP_SOLO, MOP_VOLUME };
-typedef struct { int op, t, v; float f; int mu[4], so[4]; } mop_t;
+typedef struct { int op, t, v; float f; int mu[MMS_SLOT_TRACKS], so[MMS_SLOT_TRACKS]; } mop_t;
 #define MQ_N 16
 static mop_t g_mq[MQ_N];
 static atomic_uint g_mq_w, g_mq_r;
@@ -96,7 +101,10 @@ static void post_mix(const mop_t *m)                    /* reader thread */
  * edge's MOP_LEVELS would have been right to land. Volume is simply dropped:
  * it follows Move's same-document gestures only, and a set's saved slot
  * levels are restored by the UI, not taken from Move's tracks. */
-static atomic_int g_mx_mu[4], g_mx_so[4];
+/* Some track past the slot tracks is soloed: Move silences every track that
+ * is not soloed, slot tracks included (shadow_apply_outside_solo). */
+static atomic_int  g_outside_solo;
+static atomic_int g_mx_mu[MMS_SLOT_TRACKS], g_mx_so[MMS_SLOT_TRACKS];
 static atomic_uint g_mx_seq;          /* seqlock: odd while the reader writes */
 static atomic_int g_resync_owed;
 static atomic_int g_mx_valid;         /* 0 after a load whose mixer is not yet read */
@@ -104,7 +112,7 @@ static void publish_mixer(const move_model_t *m)       /* reader thread */
 {
     atomic_store_explicit(&g_mx_valid, 1, memory_order_release);
     atomic_fetch_add_explicit(&g_mx_seq, 1, memory_order_acq_rel);
-    for (int t = 0; t < 4; t++) {
+    for (int t = 0; t < MMS_SLOT_TRACKS; t++) {
         atomic_store_explicit(&g_mx_mu[t], m->track[t].muted, memory_order_relaxed);
         atomic_store_explicit(&g_mx_so[t], m->track[t].soloed, memory_order_relaxed);
     }
@@ -117,8 +125,8 @@ static void pay_resync(void)                           /* SPI thread */
     if (!atomic_load_explicit(&g_mx_valid, memory_order_acquire)) return;
     const unsigned s0 = atomic_load_explicit(&g_mx_seq, memory_order_acquire);
     if (s0 == 0 || (s0 & 1u)) return;                 /* none yet, or mid-write: next frame */
-    int mu[4], so[4];
-    for (int t = 0; t < 4; t++) {
+    int mu[MMS_SLOT_TRACKS], so[MMS_SLOT_TRACKS];
+    for (int t = 0; t < MMS_SLOT_TRACKS; t++) {
         mu[t] = atomic_load_explicit(&g_mx_mu[t], memory_order_relaxed);
         so[t] = atomic_load_explicit(&g_mx_so[t], memory_order_relaxed);
     }
@@ -129,6 +137,17 @@ static void pay_resync(void)                           /* SPI thread */
 
 void move_model_sync_apply_pending(void)                /* SPI thread */
 {
+    /* Not persisted. While the model is live it decides. Otherwise Song.abl
+     * does (shadow_song_outside_solo, read at boot and on a set change), but
+     * only until the model first runs: the file is the set as Move loaded
+     * it, so a model that later stops drops the flag rather than bringing
+     * back a stale one. */
+    if (move_model_sync_active()) {
+        shadow_song_outside_solo = 0;
+        shadow_apply_outside_solo(atomic_load(&g_outside_solo));
+    } else {
+        shadow_apply_outside_solo(shadow_song_outside_solo);
+    }
     pay_resync();
     unsigned r = atomic_load_explicit(&g_mq_r, memory_order_relaxed);
     while (r != atomic_load_explicit(&g_mq_w, memory_order_acquire)) {
@@ -446,9 +465,10 @@ int move_model_sync_on_midi(uint8_t status, uint8_t d1, uint8_t d2)
     return 0;
 }
 
+/* The SLOT tracks' mixers: tracks 4-7 feed no slot. */
 static int mixer_complete(const move_model_t *m)
 {
-    for (int t = 0; t < MM_TRACKS; t++)
+    for (int t = 0; t < MMS_SLOT_TRACKS; t++)
         if (!m->track[t].mixer_valid) return 0;
     return 1;
 }
@@ -477,6 +497,8 @@ static atomic_int  g_master_ok;
 static atomic_uint g_tempo_bits;        /* the float, as bits; valid only with g_tempo_ok */
 static atomic_int  g_tempo_ok;
 static atomic_int  g_selected_pending = -1;
+static atomic_int  g_n_tracks, g_sel_track = -1;
+static atomic_uint g_sel_seq;
 
 int move_model_sync_master_volume(float *lin)
 {
@@ -497,6 +519,24 @@ int move_model_sync_tempo(float *bpm)
 int move_model_sync_take_selected(void)
 {
     return atomic_exchange(&g_selected_pending, -1);
+}
+
+int move_model_sync_tracks(int *n_tracks, int *selected, uint32_t *sel_seq)
+{
+    const int live = move_model_sync_active();
+    if (n_tracks) *n_tracks = live ? atomic_load(&g_n_tracks) : 0;
+    if (selected) *selected = live ? atomic_load(&g_sel_track) : -1;
+    if (sel_seq) *sel_seq = atomic_load(&g_sel_seq);
+    return live;
+}
+
+/* Solo on a track with no slot. Tracks 0..MMS_SLOT_TRACKS-1 follow through
+ * the slots' own solo flags. */
+static int outside_solo(const move_model_t *m)
+{
+    for (int t = MMS_SLOT_TRACKS; t < m->n_tracks && t < MM_MAX_TRACKS; t++)
+        if (m->track[t].mixer_valid && m->track[t].soloed) return 1;
+    return 0;
 }
 
 static void levels_from_model(const move_model_t *now, const move_model_t *prev, int edge)
@@ -524,7 +564,15 @@ static void levels_from_model(const move_model_t *now, const move_model_t *prev,
     }
     if (edge || now->metronome_on != prev->metronome_on)
         shadow_metronome_on = now->metronome_on ? 1 : 0;
-    if (now->selected_track >= 0 && (edge || now->selected_track != prev->selected_track))
+    atomic_store(&g_n_tracks, now->n_tracks);
+    if (edge || now->selected_track != prev->selected_track) {
+        atomic_store(&g_sel_track, now->selected_track);
+        atomic_fetch_add(&g_sel_seq, 1);
+    }
+    atomic_store(&g_outside_solo, outside_solo(now));
+    /* A selection on track 4-7 has no slot: Schwung's selected slot stays. */
+    if (now->selected_track >= 0 && now->selected_track < MMS_SLOT_TRACKS &&
+        (edge || now->selected_track != prev->selected_track))
         atomic_store(&g_selected_pending, now->selected_track);
 }
 
@@ -543,7 +591,7 @@ static void on_change(const move_model_t *now, const move_model_t *prev)
             ctl->move_doc_gen = now->doc_gen;
             ctl->move_model_ready = 1;
         }
-        /* A new document: take all four as levels -- once the UI has
+        /* A new document: take the four slot tracks as levels -- once the UI has
          * switched to it (see "WHILE MISALIGNED" above). */
         /* A load whose mixer is not read yet must not be resynced from the
          * PREVIOUS document's: the owed resync waits for a complete one. */
@@ -554,7 +602,7 @@ static void on_change(const move_model_t *now, const move_model_t *prev)
                 atomic_store_explicit(&g_resync_owed, 1, memory_order_release);
             } else {
                 mop_t m = { .op = MOP_LEVELS };
-                for (int t = 0; t < 4; t++) { m.mu[t] = now->track[t].muted; m.so[t] = now->track[t].soloed; }
+                for (int t = 0; t < MMS_SLOT_TRACKS; t++) { m.mu[t] = now->track[t].muted; m.so[t] = now->track[t].soloed; }
                 post_mix(&m);
             }
         }
@@ -582,7 +630,7 @@ static void on_change(const move_model_t *now, const move_model_t *prev)
     if (mixer_complete(now)) publish_mixer(now);
     if (move_model_sync_misaligned()) {
         /* Still the outgoing set's slots: owe a resync, post nothing. */
-        for (int t = 0; t < MM_TRACKS; t++) {
+        for (int t = 0; t < MMS_SLOT_TRACKS; t++) {
             const mm_track_t *a = &prev->track[t], *b = &now->track[t];
             if (a->mixer_valid && b->mixer_valid &&
                 (a->soloed != b->soloed || a->muted != b->muted))
@@ -590,7 +638,7 @@ static void on_change(const move_model_t *now, const move_model_t *prev)
         }
         return;
     }
-    for (int t = 0; t < MM_TRACKS; t++) {
+    for (int t = 0; t < MMS_SLOT_TRACKS; t++) {        /* t is the slot */
         const mm_track_t *a = &prev->track[t], *b = &now->track[t];
         if (!a->mixer_valid || !b->mixer_valid) continue;
         if (a->soloed != b->soloed) { mop_t m = { .op = MOP_SOLO, .t = t, .v = b->soloed }; post_mix(&m); }

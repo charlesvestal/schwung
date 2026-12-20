@@ -507,6 +507,40 @@ static void test_pair_consistent(void)
     CHECK(mm_pair_consistent(&a, &b) == 0);      /* a set load mid-read is a tear */
 }
 
+/* ONE READ PER TICK (mm_tick_pair): each read pairs with the previous
+ * tick's. Driven with real models through mm_pair_consistent, so a tear and a
+ * real change are what the reader would see. */
+static void test_tick_pair(void)
+{
+    static move_model_t clean, torn, moved, prev, cur;
+    memset(&clean, 0, sizeof clean);
+    clean.valid = 1; clean.tempo = 120.0;
+    clean.track[0].slot[0].exists = 1; clean.track[0].slot[0].clip_id = 42;
+    torn = clean;  torn.track[0].slot[0].clip_id = 0x5a5a;   /* half-written pointer */
+    moved = clean; moved.track[0].slot[0].clip_id = 43;      /* a real new clip */
+    mm_tick_pair_t p = { 0 };
+    const move_model_t *seq[] = { &clean, &clean, &clean, &torn, &clean, &clean,
+                                  &moved, &moved, &moved };
+    const int want[] = { MM_TP_WAIT, MM_TP_PUBLISH, MM_TP_PUBLISH,
+                         MM_TP_TORN, MM_TP_TORN, MM_TP_PUBLISH,
+                         MM_TP_TORN, MM_TP_PUBLISH, MM_TP_PUBLISH };
+    int have = 0;
+    for (int i = 0; i < 9; i++) {
+        cur = *seq[i];
+        cur.song_beats = i * 0.25;        /* the clock moves every tick: never a tear */
+        int r = mm_tick_pair(&p, 0, have ? mm_pair_consistent(&prev, &cur) : 0);
+        CHECK(r == want[i]);
+        CHECK(!(r == MM_TP_PUBLISH && seq[i] == &torn));    /* a tear never publishes */
+        prev = cur; have = 1;
+    }
+    /* A failed read re-walks and forgets the previous read. */
+    CHECK(mm_tick_pair(&p, -1, 1) == MM_TP_REWALK);
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_WAIT);
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_PUBLISH);
+    CHECK(mm_tick_pair(&p, 1, 1) == MM_TP_REWALK);      /* a guard failed: the shape moved */
+    CHECK(mm_tick_pair(&p, 0, 1) == MM_TP_WAIT);
+}
+
 /* WHERE THE READER LOOKS. A [heap]-only search could not see an object built
  * on another of Move's threads (glibc puts those in anonymous arenas), and a
  * 64 MB heap window missed a registry pushed past it -- both seen in a field
@@ -538,7 +572,7 @@ static void test_classify_maps(void)
 }
 
 /* NEVER GIVE UP FOR THE BOOT: the schedule must stay finite and positive for
- * any attempt count, and settle at a minute. The old loop stopped at eight. */
+ * any attempt count, and settle at a minute. The old loop stopped at ids8. */
 static void test_retry_schedule(void)
 {
     const int want[] = { 1, 2, 4, 8, 16, 30, 30, 60, 60 };
@@ -551,8 +585,88 @@ static void test_retry_schedule(void)
     CHECK(total < 120);   /* still quick to connect in the first two minutes */
 }
 
+/* THE NEW-DOCUMENT GATE (mm_doc_gate): 4..8 tracks are legal, so a mid-load
+ * hybrid of two 4-track sets (8 entries, measured) has a legal count. A new
+ * document waits until its track list has held still for 250 ms. */
+static void test_doc_gate(void)
+{
+    mm_doc_gate_t g = { 0 };
+    const uint64_t old4[4] = { 11, 12, 13, 14 };
+    const uint64_t new4[4] = { 21, 22, 23, 24 };
+    const uint64_t hybrid[8] = { 21, 22, 23, 24, 11, 12, 13, 14 };
+    const uint64_t ids8[8] = { 31, 32, 33, 34, 35, 36, 37, 38 };
+    const uint64_t D_OLD = 100, D_HYB = 200, D_NEW = 300, D_8 = 400;
+
+    /* The published document publishes on first sight, every tick. */
+    CHECK(mm_doc_gate(&g, D_OLD, D_OLD, old4, 4, 1000) == 1);
+    CHECK(mm_doc_gate(&g, D_OLD, D_OLD, old4, 4, 1020) == 1);
+
+    /* A set load: the 8-entry hybrid is held, then replaced within 250 ms
+     * (by a 12-entry list the walk rejects, then the new four). */
+    CHECK(mm_doc_gate(&g, D_OLD, D_HYB, hybrid, 8, 2000) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_HYB, hybrid, 8, 2100) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_HYB, hybrid, 8, 2240) == 0);
+    mm_doc_gate_reset(&g);                                  /* 12 entries: the walk failed */
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 2260) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 2400) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 2510) == 1);   /* still for 250 ms */
+
+    /* A hybrid straight into the new four (no failed walk between): the
+     * candidate restarts when the list changes, so the hybrid never wins. */
+    mm_doc_gate_reset(&g);
+    CHECK(mm_doc_gate(&g, D_OLD, D_HYB, hybrid, 8, 5000) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_HYB, hybrid, 8, 5200) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 5240) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 5300) == 0);   /* 250 ms not from the hybrid */
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 5490) == 1);
+
+    /* The same ids in a different ORDER are a different list. */
+    const uint64_t new4r[4] = { 22, 21, 23, 24 };
+    mm_doc_gate_reset(&g);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4, 4, 6000) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4r, 4, 6300) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_NEW, new4r, 4, 6560) == 1);
+
+    /* A stable set with 8 tracks is accepted; after that it is the published
+     * document and publishes at once. */
+    mm_doc_gate_reset(&g);
+    CHECK(mm_doc_gate(&g, D_NEW, D_8, ids8, 8, 7000) == 0);
+    CHECK(mm_doc_gate(&g, D_NEW, D_8, ids8, 8, 7250) == 1);
+    CHECK(mm_doc_gate(&g, D_8, D_8, ids8, 8, 7270) == 1);
+
+    /* Boot: nothing published yet (0) -- a first document waits too. */
+    mm_doc_gate_reset(&g);
+    CHECK(mm_doc_gate(&g, 0, D_OLD, old4, 4, 100) == 0);
+    CHECK(mm_doc_gate(&g, 0, D_OLD, old4, 4, 350) == 1);
+
+    /* Counts outside 4..8 never publish, and drop the candidate. */
+    const uint64_t many[12] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+    CHECK(mm_doc_gate(&g, D_OLD, D_OLD, many, 12, 400) == 0);
+    CHECK(mm_doc_gate(&g, D_OLD, D_OLD, old4, 3, 400) == 0);
+    CHECK(g.n == 0);
+    CHECK(mm_track_count_ok(4) && mm_track_count_ok(8) && !mm_track_count_ok(3) && !mm_track_count_ok(9));
+}
+
+/* THE READER'S PACE: 20 ms while healthy and through a set load's ~180 ms of
+ * failures, then backing off to 1 s, never beyond. */
+static void test_reader_delay(void)
+{
+    CHECK(mm_reader_delay_ms(0) == 20);
+    CHECK(mm_reader_delay_ms(9) == 20);
+    CHECK(mm_reader_delay_ms(10) == 40);
+    CHECK(mm_reader_delay_ms(11) == 80);
+    CHECK(mm_reader_delay_ms(15) == 1000);
+    CHECK(mm_reader_delay_ms(100000) == 1000);
+    unsigned total = 0;
+    for (unsigned k = 0; k < 10; k++) total += mm_reader_delay_ms(k);
+    CHECK(total >= 180);   /* a set load's failures pass at full rate */
+}
+
 int main(void)
 {
+    test_doc_gate();
+    test_tick_pair();
+    test_reader_delay();
     test_pair_consistent();
     test_notes_lanes();
     test_notes_probability_layout();

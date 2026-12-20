@@ -305,6 +305,27 @@ func TestSetPagesRefusesToReadDuringPageChange(t *testing.T) {
 	}
 }
 
+func TestSetPagesRefusesWhileSwitchPending(t *testing.T) {
+	root := t.TempDir()
+	pages := filepath.Join(root, "set_pages")
+	if err := os.MkdirAll(pages, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pages, setPagesPendingName), []byte("0 1 0\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readSetPages(root); err == nil || !strings.Contains(err.Error(), "in progress") {
+		t.Fatalf("read with a pending switch returned %v", err)
+	}
+	layout := make([][]string, 8)
+	for i := range layout {
+		layout[i] = make([]string, 32)
+	}
+	if err := saveSetPages(root, "x", layout); err == nil || !strings.Contains(err.Error(), "in progress") {
+		t.Fatalf("save with a pending switch returned %v", err)
+	}
+}
+
 func TestSetPagesShowsActiveSetsWithoutAllowingEdits(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, "schwung")

@@ -14,14 +14,32 @@ static int failures = 0;
 static void expect(const char *what, const char *json, int want_n,
                    const int want_m[4], const int want_s[4])
 {
-    int m[4], s[4];
+    int m[SONG_ABL_MIX_MAX_TRACKS], s[SONG_ABL_MIX_MAX_TRACKS];
     int n = song_abl_mix_parse(json, m, s);
     int ok = (n == want_n);
-    for (int i = 0; ok && want_n == 4 && i < 4; i++)
+    for (int i = 0; ok && want_n >= 4 && i < 4; i++)
         ok = (m[i] == want_m[i] && s[i] == want_s[i]);
     if (!ok) {
         printf("FAIL: %s: n=%d m=[%d,%d,%d,%d] s=[%d,%d,%d,%d]\n", what, n,
                m[0], m[1], m[2], m[3], s[0], s[1], s[2], s[3]);
+        failures++;
+    }
+}
+
+/* Every track of a set with 8 tracks, and the outside-solo verdict. */
+static void expect8(const char *what, const char *json, int want_n,
+                    const int want_m[8], const int want_s[8], int want_outside)
+{
+    int m[SONG_ABL_MIX_MAX_TRACKS], s[SONG_ABL_MIX_MAX_TRACKS];
+    int n = song_abl_mix_parse(json, m, s);
+    int ok = (n == want_n) && song_abl_mix_outside_solo(s, n) == want_outside;
+    for (int i = 0; ok && i < 8; i++)
+        ok = (m[i] == want_m[i] && s[i] == want_s[i]);
+    if (!ok) {
+        printf("FAIL: %s: n=%d outside=%d m=[%d%d%d%d%d%d%d%d] s=[%d%d%d%d%d%d%d%d]\n",
+               what, n, song_abl_mix_outside_solo(s, n),
+               m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
+               s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]);
         failures++;
     }
 }
@@ -78,6 +96,32 @@ int main(void)
         "{\"tracks\": [" TRACK("", MIX("false", "false")) "," TRACK("", MIX("true", "false")) ","
                           TRACK("", MIX("true", "false")) "]}",
         3, z, z);
+
+    /* Sets with 8 tracks. */
+#define T_ TRACK("", MIX("true", "false"))
+    expect8("8 tracks: mutes and solos on 1-4, track 5 soloed",
+        "{\"tracks\": [" TRACK("", MIX("false", "false")) "," T_ "," TRACK("", MIX("true", "true")) ","
+            T_ "," TRACK("", MIX("true", "true")) "," T_ "," TRACK("", MIX("false", "false")) "," T_ "]}",
+        8, (const int[]){1, 0, 0, 0, 0, 0, 1, 0}, (const int[]){0, 0, 1, 0, 1, 0, 0, 0}, 1);
+    expect8("8 tracks: track 8 soloed (object-form mute on 6)",
+        "{\"tracks\": [" T_ "," T_ "," T_ "," T_ "," T_ ","
+            TRACK("", MIX("{\"value\": false, \"presetValue\": true}", "false")) "," T_ ","
+            TRACK("", MIX("true", "true")) "]}",
+        8, (const int[]){0, 0, 0, 0, 0, 1, 0, 0}, (const int[]){0, 0, 0, 0, 0, 0, 0, 1}, 1);
+    expect8("8 tracks: nothing past 4 soloed",
+        "{\"tracks\": [" T_ "," T_ "," T_ "," TRACK("", MIX("true", "true")) "," T_ "," T_ "," T_ "," T_ "]}",
+        8, (const int[]){0, 0, 0, 0, 0, 0, 0, 0}, (const int[]){0, 0, 0, 1, 0, 0, 0, 0}, 0);
+    expect8("6 tracks",
+        "{\"tracks\": [" T_ "," T_ "," T_ "," T_ "," T_ "," TRACK("", MIX("false", "true")) "]}",
+        6, (const int[]){0, 0, 0, 0, 0, 1, 0, 0}, (const int[]){0, 0, 0, 0, 0, 1, 0, 0}, 1);
+    expect8("4 tracks: never an outside solo",
+        "{\"tracks\": [" T_ "," T_ "," T_ "," TRACK("", MIX("true", "true")) "]}",
+        4, (const int[]){0, 0, 0, 0, 0, 0, 0, 0}, (const int[]){0, 0, 0, 1, 0, 0, 0, 0}, 0);
+    expect8("9 tracks: the ninth is not read",
+        "{\"tracks\": [" T_ "," T_ "," T_ "," T_ "," T_ "," T_ "," T_ "," T_ ","
+            TRACK("", MIX("false", "true")) "]}",
+        8, (const int[]){0, 0, 0, 0, 0, 0, 0, 0}, (const int[]){0, 0, 0, 0, 0, 0, 0, 0}, 0);
+#undef T_
 
     expect("no tracks", "{\"tempo\": 120}", 0, z, z);
     expect("empty", "", 0, z, z);

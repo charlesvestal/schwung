@@ -77,3 +77,7 @@ int      move_model_sync_master_volume(float *lin);
 int      move_model_sync_tempo(float *bpm);
 /* SPI thread: the track Move just selected (0..3), once; -1 = no change. */
 int      move_model_sync_take_selected(void);
+/* Any thread (RT-safe): Move's track count and selected track (0..n-1, or -1)
+ * plus a counter that bumps on every selection change. Returns 0 (n 0) when
+ * the model is not live. Feeds the track window (track_window.h). */
+int      move_model_sync_tracks(int *n_tracks, int *selected, uint32_t *sel_seq);

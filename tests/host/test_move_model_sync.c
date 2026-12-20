@@ -27,6 +27,10 @@ void shadow_apply_mix_state(const int muted[4], const int soloed[4])
 }
 void shadow_apply_mute(int slot, int v) { n_mute++; last_slot = slot; last_val = v; }
 void shadow_apply_solo(int slot, int v) { n_solo++; last_slot = slot; last_val = v; }
+/* A solo on track 5-8: the mix flag, never a slot's own solo. */
+static int outside_solo = -1;
+void shadow_apply_outside_solo(int on) { outside_solo = on; }
+volatile int shadow_song_outside_solo = 0;   /* Song.abl's answer (shadow_chain_mgmt.c) */
 static int n_vol, vol_slot; static float vol_val;
 void shadow_apply_volume(int slot, float v) { n_vol++; vol_slot = slot; vol_val = v; }
 volatile int shadow_metronome_on = 0;
@@ -92,7 +96,8 @@ static move_model_t doc(uint32_t gen)
     memset(&m, 0, sizeof m);
     m.valid = 1;
     m.doc_gen = gen;
-    for (int t = 0; t < MM_TRACKS; t++) m.track[t].mixer_valid = 1;
+    m.n_tracks = 4;
+    for (int t = 0; t < 4; t++) m.track[t].mixer_valid = 1;
     return m;
 }
 
@@ -418,6 +423,100 @@ int main(void)
         move_model_t d2 = c2; d2.metronome_on = 0; d2.selected_track = 3;
         FIRE(&d2, &c2);
         CHECK(shadow_metronome_on == 0 && move_model_sync_take_selected() == 3);
+
+        /* TRACKS PAST 4: track 5-8 has no slot. Selecting it posts nothing
+         * (the selected slot stays), and its mixer edges post no slot op. */
+        {
+            ctl.set_doc_gen = d2.doc_gen;                    /* aligned, or nothing posts at all */
+            move_model_sync_apply_pending();
+            move_model_t a8 = d2, b8;
+            a8.n_tracks = 8;
+            for (int t = 4; t < 8; t++) a8.track[t].mixer_valid = 1;
+            b8 = a8; b8.selected_track = 4;
+            uint32_t seq0 = 0, seq1 = 0;
+            int nt = 0, st = -9;
+            move_model_sync_tracks(NULL, NULL, &seq0);
+            FIRE(&b8, &a8);
+            CHECK(move_model_sync_take_selected() == -1);
+            /* ...but the track window still hears it: count, selection, counter. */
+            CHECK(move_model_sync_tracks(&nt, &st, &seq1) && nt == 8 && st == 4 && seq1 != seq0);
+            seq0 = seq1;
+            FIRE(&b8, &b8);                                   /* nothing moved: counter holds */
+            move_model_sync_tracks(NULL, NULL, &seq1);
+            CHECK(seq1 == seq0);
+            a8 = b8; b8.selected_track = 7;
+            FIRE(&b8, &a8);
+            CHECK(move_model_sync_take_selected() == -1);
+            a8 = b8; b8.selected_track = 1;                  /* back to a slot track */
+            FIRE(&b8, &a8);
+            CHECK(move_model_sync_take_selected() == 1);
+            reset(); n_vol = 0;
+            a8 = b8; b8.track[4].muted = 1; b8.track[5].soloed = 1; b8.track[7].volume = -20.0;
+            FIRE(&b8, &a8);
+            CHECK(n_mute == 0 && n_solo == 0 && n_vol == 0 && n_mix == 0);
+            /* ...but Move's solo is global: track 6 soloed silences the slots,
+             * through the mix flag only. */
+            CHECK(outside_solo == 1);
+            {
+                move_model_t u = b8; u.track[5].soloed = 0;
+                FIRE(&u, &b8);
+                CHECK(outside_solo == 0);
+                /* A slot track's solo goes through the slot, not this flag. */
+                move_model_t w2 = u; w2.track[2].soloed = 1;
+                FIRE(&w2, &u);
+                CHECK(outside_solo == 0);
+                FIRE(&u, &w2);
+                FIRE(&b8, &u);
+                CHECK(outside_solo == 1);
+                /* A solo on a track past n_tracks is not read. */
+                move_model_t v = u; v.n_tracks = 4; v.track[5].soloed = 1;
+                FIRE(&v, &u);
+                CHECK(outside_solo == 0);
+                /* A dead model drops it: nothing else would ever clear it. */
+                FIRE(&b8, &v);
+                CHECK(outside_solo == 1);
+                fake_pub_age_ms = 5000;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 0);
+                CHECK(!move_model_sync_tracks(&nt, &st, NULL) && nt == 0 && st == -1);
+                /* No model: Song.abl's answer (boot, set change) applies... */
+                shadow_song_outside_solo = 1;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 1);
+                shadow_song_outside_solo = 0;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 0);
+                /* ...until the model runs: then the model decides, and the
+                 * file's answer is spent, so a later dropout cannot revive it. */
+                shadow_song_outside_solo = 1;
+                fake_pub_age_ms = 0;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 1);
+                CHECK(shadow_song_outside_solo == 0);
+                {
+                    move_model_t q = b8; q.track[5].soloed = 0;
+                    FIRE(&q, &b8);
+                    CHECK(outside_solo == 0);          /* the model says no solo */
+                    FIRE(&b8, &q);
+                }
+                fake_pub_age_ms = 5000;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 0);
+                fake_pub_age_ms = 0;
+                move_model_sync_apply_pending();
+                CHECK(outside_solo == 1);
+            }
+            /* ...while track 4's own mute still reaches slot 3. */
+            a8 = b8; b8.track[3].muted = !a8.track[3].muted;
+            FIRE(&b8, &a8);
+            CHECK(n_mute == 1 && last_slot == 3);
+            /* A track 5-8 clip deleted: no lane command for any slot. */
+            a8 = b8; a8.track[4].slot[0] = clip(700, 0xabc); a8.track[6].slot[1] = clip(701, 0xabc);
+            b8 = a8; memset(&b8.track[4].slot[0], 0, sizeof(mm_clip_t));
+            b8.track[6].slot[2] = clip(702, 0xabc);           /* and a "copy" on track 7 */
+            reset(); FIRE(&b8, &a8); drain_cmds();
+            CHECK(n_del == 0 && n_copy == 0);
+        }
 
         /* No output mixer read: no claim, the fallback keeps it. */
         move_model_t e2 = d2; e2.master_valid = 0;

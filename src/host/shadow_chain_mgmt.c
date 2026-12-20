@@ -73,6 +73,8 @@ static void shadow_slot_clear_all_modules(void *instance);
 /* Chain slot state */
 shadow_chain_slot_t shadow_chain_slots[SHADOW_CHAIN_INSTANCES];
 volatile int shadow_solo_count = 0;
+volatile int shadow_outside_solo = 0;
+volatile int shadow_song_outside_solo = 0;
 const char *shadow_chain_default_patches[SHADOW_CHAIN_INSTANCES] = {
     "",  /* No default patch - user must select */
     "",
@@ -190,7 +192,7 @@ int shadow_slot_clip_phase(int slot, double *phase_beats, double *loop_len,
      * it. Returning "unknown" here released every lane for a block and ended
      * any recording pass on one preempted publish. */
     move_model_get(&m);
-    if (!m.valid || !move_model_sync_active() || slot >= MM_TRACKS) return 0;   /* ...but not a DEAD one */
+    if (!m.valid || !move_model_sync_active() || slot < 0 || slot >= SHADOW_CHAIN_INSTANCES) return 0;   /* ...but not a DEAD one */
     const mm_track_t *T = &m.track[slot];
     const int cs = (T->mode == 1) ? T->playing_slot : -1;
     if (cs < 0 || cs >= MM_SLOTS || cs >= CLIP_SLOTS || !T->slot[cs].exists) return 0;
@@ -1149,9 +1151,9 @@ void shadow_mix_log_service(void) {
         so[i] = shadow_chain_slots[i].soloed ? 1 : 0;
     }
     char msg[128];
-    snprintf(msg, sizeof(msg), "Mix: muted=[%d,%d,%d,%d] soloed=[%d,%d,%d,%d] (%u change%s)",
+    snprintf(msg, sizeof(msg), "Mix: muted=[%d,%d,%d,%d] soloed=[%d,%d,%d,%d] track5-8 solo=%d (%u change%s)",
              mu[0], mu[1], mu[2], mu[3], so[0], so[1], so[2], so[3],
-             changes, changes == 1 ? "" : "s");
+             shadow_outside_solo ? 1 : 0, changes, changes == 1 ? "" : "s");
     shadow_log(msg);
 }
 
@@ -1213,6 +1215,16 @@ void shadow_apply_solo(int slot, int is_soloed) {
     shadow_request_save_state();
 }
 
+/* A track with no slot is soloed (1) or not (0), from Move's model. Only the
+ * mix reads it (shadow_effective_volume): no slot flag changes and nothing is
+ * saved. SPI thread only. */
+void shadow_apply_outside_solo(int on) {
+    on = on ? 1 : 0;
+    if (shadow_outside_solo == on) return;
+    shadow_outside_solo = on;
+    mix_log_note();
+}
+
 /* Set every slot's mute and solo at once, as Move's Song.abl states them.
  * Copies the file as-is; Move's solo is exclusive, so it names at most one. */
 void shadow_apply_mix_state(const int muted[4], const int soloed[4]) {
@@ -1246,11 +1258,13 @@ int shadow_sync_mix_from_song(const char *uuid, const char *set_name) {
     size_t got = fread(buf, 1, (size_t)size, f);
     fclose(f);
     buf[got] = '\0';
-    int muted[4], soloed[4];
+    int muted[SONG_ABL_MIX_MAX_TRACKS], soloed[SONG_ABL_MIX_MAX_TRACKS];
     int n = song_abl_mix_parse(buf, muted, soloed);
     free(buf);
+    /* Tracks 5-8 have no slot, but a solo there silences the slots. */
+    shadow_song_outside_solo = song_abl_mix_outside_solo(soloed, n);
     if (n < SONG_ABL_MIX_TRACKS) return 0;   /* not a whole answer: keep what we have */
-    shadow_apply_mix_state(muted, soloed);
+    shadow_apply_mix_state(muted, soloed);   /* tracks 1-4 only */
     return 1;
 }
 
@@ -3454,6 +3468,14 @@ int shadow_handle_slot_param_set(int slot, const char *key, const char *value) {
         shadow_apply_mix_state(muted, soloed);
         return 1;
     }
+    if (strcmp(key, "slot:move_outside_solo") == 0) {
+        /* 1 if Song.abl has a track 5-8 soloed. Sent beside slot:move_mix on
+         * a set change, and 0 when the file gives no answer. The live model
+         * owns it while running (move_model_sync_apply_pending). */
+        if (move_model_sync_active()) return 1;
+        shadow_song_outside_solo = (value && atoi(value)) ? 1 : 0;
+        return 1;
+    }
     if (strcmp(key, "slot:feedback_hold") == 0) {
         /* JS clears the boot feedback guard once jack state is safe. Pure flag
          * write — the caller separately sets slot:muted to unmute (confirmed) or
@@ -3667,7 +3689,7 @@ static int shadow_lanes_step_phase(uint8_t slot, int step, double *out_phase,
     static move_model_t m;
     move_model_get(&m);                     /* torn: the last good snapshot */
     if (!m.valid || !move_model_sync_active()) return STEP_PLOCK_NO_MODEL;
-    if (slot >= MM_TRACKS) return STEP_PLOCK_NO_CLIP;
+    if (slot >= SHADOW_CHAIN_INSTANCES) return STEP_PLOCK_NO_CLIP;
     const mm_track_t *T = &m.track[slot];
     const int cs = (T->mode == 1) ? T->playing_slot : -1;
     if (cs < 0 || cs >= MM_SLOTS || !T->slot[cs].exists) return STEP_PLOCK_NO_CLIP;

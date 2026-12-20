@@ -27,8 +27,11 @@
 #define LINK_AUDIO_PACKET_SIZE  574
 #define LINK_AUDIO_FRAMES_PER_PACKET 125
 
-/* Channel limits: 5 Move (tracks 1-4 + Main) + 4 shadow slots */
-#define LINK_AUDIO_MOVE_CHANNELS    5
+/* Channel limits: 9 Move (up to 8 tracks + Main) + 4 shadow slots. Move
+ * publishes one Link Audio channel per track ("<n>-MIDI" / "<n>-Audio") plus
+ * "Main". */
+#define LINK_AUDIO_MOVE_TRACKS      8
+#define LINK_AUDIO_MOVE_CHANNELS    (LINK_AUDIO_MOVE_TRACKS + 1)
 #define LINK_AUDIO_SHADOW_CHANNELS  4
 #define LINK_AUDIO_MAX_CHANNELS     (LINK_AUDIO_MOVE_CHANNELS + LINK_AUDIO_SHADOW_CHANNELS)
 
@@ -318,12 +321,15 @@ static inline int link_audio_in_trim_pos(uint32_t write_pos, uint32_t read_pos,
     return 1;
 }
 
-/* Slots 0-3: per-track audio from Move. Slot 4 (Main) is reserved but
- * unsubscribed by link_subscriber to keep Move's Audio Worker threads free
- * from a publish we don't consume. The shim rebuilds Move's output from the
- * per-track slots under rebuild_from_la. */
+/* Slots 0-7: per-track audio from Move, track N at index N-1. Slot 8 (Main)
+ * is reserved but unsubscribed by link_subscriber to keep Move's Audio Worker
+ * threads free from a publish we don't consume. The shim rebuilds Move's
+ * output from the per-track slots under rebuild_from_la: tracks 1-4 through
+ * the four shadow slots, tracks 5 and up (if the set has them) summed in dry. On a
+ * 4-track set slots 4-7 are never written and stay inactive. */
 #define LINK_AUDIO_IN_SLOT_COUNT   LINK_AUDIO_MOVE_CHANNELS
-#define LINK_AUDIO_IN_MAIN_IDX     (LINK_AUDIO_MOVE_CHANNELS - 1)
+#define LINK_AUDIO_IN_TRACK_COUNT  LINK_AUDIO_MOVE_TRACKS
+#define LINK_AUDIO_IN_MAIN_IDX     LINK_AUDIO_MOVE_TRACKS
 
 typedef struct {
     int16_t  ring[LINK_AUDIO_IN_RING_SAMPLES];  /* stereo interleaved */
@@ -367,11 +373,14 @@ typedef struct {
 /*
  * BUMP THIS WHENEVER THE LAYOUT OR THE RING SIZE CHANGES.
  *
+ * 4: LINK_AUDIO_IN_SLOT_COUNT 5 -> 9 (tracks 1-8 + Main, Main moved from
+ *    index 4 to 8). The struct grew from 164228 to 295604 bytes, so a v3
+ *    segment is too short for the new mapping.
  * 3: LINK_AUDIO_IN_RING_BLOCKS 16 -> 64 (46 ms -> 186 ms). The struct grew
  *    from 32 KB to 128 KB, so a v2 segment left behind by an old sidecar is
  *    not merely stale, it is too short for the new mapping.
  * 2: earlier layout.
  */
-#define LINK_AUDIO_IN_SHM_VERSION 3
+#define LINK_AUDIO_IN_SHM_VERSION 4
 
 #endif /* LINK_AUDIO_H */

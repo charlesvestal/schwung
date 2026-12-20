@@ -29,7 +29,8 @@ fail() { echo "FAIL: $*" >&2; fails=$((fails + 1)); }
 [ -f "$SHIM" ] || { echo "FAIL: cannot find $SHIM" >&2; exit 1; }
 
 # --- 1. the capture gate carries track, pad AND step ----------------------
-gate_line=$(grep -n 'if (shadow_volume_knob_touched && shadow_held_track < 0' "$SHIM" | head -1 | cut -d: -f1)
+# Any held Track BUTTON, slot or not: track 5-8 + volume is Move's track level too.
+gate_line=$(grep -n 'if (shadow_volume_knob_touched && shadow_held_track_button < 0' "$SHIM" | head -1 | cut -d: -f1)
 [ -n "$gate_line" ] || fail "cannot find the volume-capture gate — has it moved?"
 if [ -n "${gate_line:-}" ]; then
     gate=$(sed -n "${gate_line},$((gate_line + 2))p" "$SHIM")

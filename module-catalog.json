@@ -3061,6 +3061,19 @@
       "min_host_version": "1.5.0"
     },
     {
+      "id": "efos",
+      "name": "EFOS Terminal",
+      "description": "Generative drum, bass and synth instrument that takes over the Move: 8 tracks with Euclidean and other rhythm generators, its own sequencer, sends and performance pages. Every sound is synthesized; loading your own WAV or .sfz samples is optional.",
+      "author": "episodesfromouterspace",
+      "component_type": "overtake",
+      "subcategory": "sequencer",
+      "tags": ["drums", "euclidean", "generative"],
+      "github_repo": "episodesfromouterspace/efos-terminal",
+      "default_branch": "main",
+      "asset_name": "efos-module.tar.gz",
+      "min_host_version": "1.4.0"
+    },
+    {
       "id": "tinykaraoke",
       "name": "TinyKaraoke",
       "description": "Karaoke player with lyrics on screen and a live vocal chain. Plays MP3+G, UltraStar and MIDI karaoke songs, sings through pitch tune, harmony, echo and reverb, and has a speaker mode that guards against feedback. Guests can queue songs from their phones.",

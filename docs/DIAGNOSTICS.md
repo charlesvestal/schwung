@@ -117,6 +117,18 @@ The IRQ delta is a **32-bit** subtraction on purpose — that counter is printed
 from an `int`, goes negative past 2^31 (~72 days) and wraps at 2^32, and only
 modular arithmetic survives both. Widening it is the regression the test fails on.
 
+**Link Audio level meter** (`touch /data/UserData/schwung/la_level_on`, off by
+default). The `link-subscriber` sidecar measures each Move channel as it
+arrives, before the shim sees it, and logs one INFO line a second:
+`lvl rms/peak per track: 1:812/9120 2:0/0 ... 8:430/5011`. Keys are Move track
+numbers 1-8 (and `Main`, only if something subscribes to it — nothing does);
+values are int16 RMS / peak over that second. A channel that delivered nothing
+is left out of the line, so a missing key means "not subscribed or not
+publishing" and `k:0/0` means "Move sends silence". Use it to tell a track
+Move does not send apart from one we drop. The arm file is polled once a
+second, so the first line lands 1-2 s after arming. The callback side is
+relaxed atomics only. Source: `la_level_note` in `src/host/link_subscriber.cpp`.
+
 ## CPU usage page (`/system/cpu`, schwung-manager) — the one always-on diagnostic
 
 Every switch above is off by default and armed by touching a file. This one is

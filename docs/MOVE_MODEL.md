@@ -137,6 +137,16 @@ hold between Move gestures, as #540 specified. Measured on hardware: slot
 mute/unmute within ~200 ms of the gesture, and Move's exclusive solo handed
 T3 → T4 → none edge for edge.
 
+**A set can have more than 4 tracks** (`CLAUDE.md`, "Sets with more than 4
+tracks"). The reader accepts 4 up to MM_MAX_TRACKS (8) tracks
+(`move_model_t.n_tracks`) and publishes a new document only after the same
+track list held for 250 ms, which rejects the old+new list a set load shows
+mid-swap. Only tracks 1-4 map to slots; a mute, volume or selection on a track past 4
+is dropped. A solo on a track past 4 silences the slots, as Move's own solo
+silences every track that is not soloed (`shadow_apply_outside_solo`, never
+saved). Without a live model, the boot and set-change Song.abl reads give the
+same answer until the model first runs.
+
 It replaces two inferences, which remain ONLY as the fallback on a firmware
 the model cannot resolve (`move_model_sync_active()` gates them): the D-Bus
 `"<name> muted"` text paired with a gesture window (`mute_follow.h`), and the
@@ -165,7 +175,7 @@ and whenever the model is not live.
 **Set changes land in ~10 ms, not ~3 s.** A set load replaces the document:
 the new tracks are inserted before the old are removed, over ~180 ms, and
 Move rewrites `Settings.json`'s `currentSongIndex` within ~12 ms of the swap
-completing. The model's edge (a new hash of the four track ids) runs the
+completing. The model's edge (a new hash of every track id) runs the
 identity poll at once, and the SPI-side consume went from every 500 frames to
 every 16. Measured: press → document edge 0.35 s (Move's own load) → SET_CHANGED
 7 ms later → Schwung switched and aligned 0.6 s after that (its slot reload).
@@ -493,9 +503,11 @@ The SPI callback may call `move_model_get()` — a seqlock copy, no syscalls.
 **Every read is `process_vm_readv` on our own pid**, so a stale pointer returns
 EFAULT instead of raising SIGSEGV inside MoveOriginal. Move mutates the
 document on its main thread (tid == pid; the SPI ioctl is on `Audio Main/SPI`),
-so a walk can race an edit: it is taken twice and published only when both
-agree (`torn=` counts the discards — one, during a clip creation, in a full
-session).
+so a read can race an edit. A full walk is taken twice and published only when
+both agree. A plan replay reads ONCE per tick and is paired with the previous
+tick's read (`mm_tick_pair`): a tear fails the pair and is not published, and a
+real change of shape fails one pair and publishes a tick (20 ms) later. So
+`torn=` counts real edits as well as tears now, one each.
 
 **Cost, measured by the thread's own `CLOCK_THREAD_CPUTIME_ID`:**
 
@@ -504,6 +516,15 @@ session).
 | full walk twice per tick, 50 Hz | **~14%** of a core |
 | recorded read plan, one iovec per field | 3.5% |
 | plan coalesced into spans (450 fields → 95 iovecs) | **1.6%** |
+| same, measured 2026-12 on a demo set (194 spans) | 3.45% |
+| one replay per tick, paired across ticks | **1.95%** |
+| same, on a busier set (391 spans, 154 KB) | 5.7% → **3.4%** |
+
+With `move_model_on` armed, the status file also prints where a tick's time
+goes (`phases 0.68 ms/tick: readv=73% decode=12% ...`). The timers cost ~0.4%
+of a core, so they run only while armed. `readv` dominates and its cost is
+~0.7 µs per iovec plus ~1.1 ns per byte: merging spans across wider gaps
+(`SPAN_GAP` 8192) read 3x the bytes and cost MORE, so 512 stays.
 
 The full walk records every leaf it read *and every structural word it relied
 on* (container begin/size, element ids, tested vptrs) as a guard. A tick
