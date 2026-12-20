@@ -774,6 +774,20 @@ channel value separates them. Parsed by the shim at init
 first SPI frame. An out-of-range stored value fails **open** (All) rather than
 muting every FX with no visible cause.
 
+**The send buses are fed from the same chokepoint, and use the same channel**
+(#680). Every send position resolves `move_audio_fx_on_midi` through the same
+`fx_slot_load_impl` as Master FX, but `shadow_master_fx_forward_midi` walked
+`shadow_master_fx_slots` only, so nothing ever called it: a ducker on a reverb
+return never heard its trigger, and the same ducker on Master FX did. The
+function now walks both send buses after Master FX. Doing it there rather than
+at the three feed sites is what gives the sends the pad guard and the listen
+channel for free. A send has **no MIDI Ch of its own** — it listens on Master
+FX's, which is what the send settings menu already says
+(`getMasterFxSettingsItems`). `tests/host/test_send_fx_midi.c` drives the real
+function (7 of its 10 checks fail with the send loop removed).
+Capture rules (`shadow_master_fx_captures_*`) were left alone: they decide
+which Move controls the FOCUSED editor claims, not who hears MIDI.
+
 ### A TURN on a door lists; a JOG CLICK navigates -- LFO Target and file cells
 
 Two cells on the knob grid open a HIERARCHY: an LFO's Target (the picker,
