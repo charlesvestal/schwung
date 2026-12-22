@@ -3401,6 +3401,8 @@ static JSValue js_host_get_move_info(JSContext *ctx, JSValueConst this_val,
     JS_SetPropertyStr(ctx, o, "masterDb", JS_NewFloat64(ctx, mi.master_db));
     JS_SetPropertyStr(ctx, o, "songBeats", JS_NewFloat64(ctx, mi.song_beats));
     JS_SetPropertyStr(ctx, o, "scale", JS_NewStringLen(ctx, mi.scale, strnlen(mi.scale, sizeof mi.scale)));
+    JS_SetPropertyStr(ctx, o, "stepBeats", JS_NewFloat64(ctx, mi.step_beats));
+    JS_SetPropertyStr(ctx, o, "stepTriplet", JS_NewInt32(ctx, mi.step_triplet));
     JSValue tracks = JS_NewArray(ctx);
     for (int t = 0; t < MOVE_INFO_TRACKS; t++) {
         const move_info_track_t *T = &mi.track[t];
@@ -3412,6 +3414,30 @@ static JSValue js_host_get_move_info(JSContext *ctx, JSValueConst this_val,
         JS_SetPropertyStr(ctx, to, "soloed", JS_NewInt32(ctx, T->soloed));
         JS_SetPropertyStr(ctx, to, "selected", JS_NewInt32(ctx, T->selected));
         JS_SetPropertyStr(ctx, to, "volumeDb", JS_NewFloat64(ctx, T->volume_db));
+        /* slots is null when unknown, so "no clip" (a null ENTRY) cannot be
+         * confused with "cannot say". */
+        const move_info_track_clips_t *C = &mi.clips[t];
+        JS_SetPropertyStr(ctx, to, "currentSlot", JS_NewInt32(ctx, C->valid ? C->current_slot : -1));
+        JS_SetPropertyStr(ctx, to, "launchState", JS_NewInt32(ctx, C->valid ? C->launch_state : -1));
+        JS_SetPropertyStr(ctx, to, "drumRack", JS_NewInt32(ctx, C->valid ? C->drum_rack : -1));
+        JSValue slots = JS_NULL;
+        if (C->valid) {
+            slots = JS_NewArray(ctx);
+            for (int k = 0; k < MOVE_INFO_SLOTS; k++) {
+                const move_info_clip_t *c = &C->slot[k];
+                JSValue so = JS_NULL;
+                if (c->exists) {
+                    so = JS_NewObject(ctx);
+                    JS_SetPropertyStr(ctx, so, "loopOn", JS_NewInt32(ctx, c->loop_on));
+                    JS_SetPropertyStr(ctx, so, "regionStart", JS_NewFloat64(ctx, c->region_start));
+                    JS_SetPropertyStr(ctx, so, "regionEnd", JS_NewFloat64(ctx, c->region_end));
+                    JS_SetPropertyStr(ctx, so, "loopStart", JS_NewFloat64(ctx, c->loop_start));
+                    JS_SetPropertyStr(ctx, so, "loopEnd", JS_NewFloat64(ctx, c->loop_end));
+                }
+                JS_SetPropertyUint32(ctx, slots, (uint32_t)k, so);
+            }
+        }
+        JS_SetPropertyStr(ctx, to, "slots", slots);
         JS_SetPropertyUint32(ctx, tracks, (uint32_t)t, to);
     }
     JS_SetPropertyStr(ctx, o, "tracks", tracks);

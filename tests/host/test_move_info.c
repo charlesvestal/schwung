@@ -33,6 +33,13 @@ static move_model_t model(void)
     }
     m.track[1].muted = 1; m.track[3].soloed = 1;
     strcpy(m.track[0].name, "Drums");
+    m.step_beats = 1.0 / 6; m.step_triplet = 1;
+    for (int t = 0; t < 4; t++) m.track[t].playing_slot = -1;
+    m.track[0].drum_rack = 1; m.track[1].drum_rack = -1;
+    m.track[0].mode = 1; m.track[0].playing_slot = 3;
+    m.track[0].slot[3] = (mm_clip_t){ .exists = 1, .loop_on = 1, .region_start = 0, .region_end = 16,
+                                      .loop_start = 8, .loop_end = 20 };
+    m.track[1].mode = 2;
     return m;
 }
 
@@ -50,6 +57,15 @@ static void test_build(void)
     CHECK(strcmp(o.track[0].name, "Drums") == 0 && o.track[0].color_id == 10 && o.track[0].type == 1);
     CHECK(o.track[1].muted == 1 && o.track[3].soloed == 1 && o.track[2].selected == 1);
     CHECK(fabsf(o.track[3].volume_db + 9.0f) < 1e-6);
+
+    /* Clip slots: the one that exists, and "empty" said out loud. */
+    CHECK(fabsf(o.step_beats - 1.0f / 6) < 1e-6 && o.step_triplet == 1);
+    CHECK(o.clips[0].valid == 1 && o.clips[0].current_slot == 3 && o.clips[0].launch_state == 1);
+    CHECK(o.clips[0].drum_rack == 1 && o.clips[1].drum_rack == -1 && o.clips[2].drum_rack == 0);
+    CHECK(o.clips[0].slot[3].exists == 1 && o.clips[0].slot[3].loop_on == 1);
+    CHECK(o.clips[0].slot[3].region_end == 16 && o.clips[0].slot[3].loop_start == 8 && o.clips[0].slot[3].loop_end == 20);
+    CHECK(o.clips[0].slot[2].exists == 0 && o.clips[0].slot[4].exists == 0);
+    CHECK(o.clips[1].valid == 1 && o.clips[1].current_slot == -1 && o.clips[1].launch_state == 2);
 
     /* Unknowns are explicit, never 0 that reads as a real value. */
     m.groove = -1; m.clock_sync = 255; m.root_note = -1; m.global_quant = -1; m.scale[0] = 0;
@@ -78,6 +94,7 @@ static void test_build(void)
     m = model();
     move_info_build(&m, 0, &o);
     CHECK(o.valid == 0 && o.tempo == 0 && o.root_note == -1 && o.scale[0] == 0 && o.track[0].name[0] == 0);
+    CHECK(o.clips[0].valid == 0 && o.clips[0].current_slot == -1 && o.clips[0].slot[3].exists == 0 && o.step_beats == 0);
 }
 
 /* The OLD module's view: the struct as version 1 laid it out, but pretend the
@@ -105,6 +122,33 @@ static void test_publish_and_compat(void)
     m.root_note = 2;
     move_info_publish(&m, 1);
     CHECK(schwung_move_info(&got, sizeof got) == 1 && got.changes == c1 + 1 && got.root_note == 2);
+
+    /* So does a clip appearing, and one changing length. */
+    m.track[2].slot[0].exists = 1; m.track[2].slot[0].region_end = 4;
+    move_info_publish(&m, 1);
+    CHECK(schwung_move_info(&got, sizeof got) == 1 && got.changes == c1 + 2 && got.clips[2].slot[0].region_end == 4);
+    m.track[2].slot[0].region_end = 8;
+    move_info_publish(&m, 1);
+    CHECK(schwung_move_info(&got, sizeof got) == 1 && got.changes == c1 + 3 && got.clips[2].slot[0].region_end == 8);
+
+    /* This module on a VERSION 1 host (272 bytes written): clips must read
+     * unknown, not "no clip". */
+    {
+        static move_info_shm_t old;
+        memset(&old, 0x5A, sizeof old);          /* junk past the old writer's end */
+        memcpy(old.magic, MOVE_INFO_MAGIC, sizeof MOVE_INFO_MAGIC);
+        old.seq = 2;
+        old.info.size = 272;
+        CHECK(move_info_copy(&old, &got, sizeof got) == 1);
+        CHECK(got.size == 272 && got.clips[0].valid == 0 && got.clips[3].valid == 0 && got.step_beats == 0);
+    }
+
+    /* A version 1 module (272 bytes) on this host: only its struct is written. */
+    {
+        unsigned char v1[280];
+        memset(v1, 0xCD, sizeof v1);
+        CHECK(schwung_move_info((move_info_t *)v1, 272) == 1 && v1[272] == 0xCD && v1[279] == 0xCD);
+    }
 
     /* An older reader asks for fewer bytes: only its prefix is written. */
     char small[40];
@@ -142,7 +186,9 @@ int main(void)
     /* The public layout is a contract with module binaries: pin it. */
     CHECK(offsetof(move_info_t, size) == 0 && offsetof(move_info_t, version) == 4);
     CHECK(offsetof(move_info_t, tempo) == 24 && offsetof(move_info_t, song_beats) == 88);
-    CHECK(sizeof(move_info_track_t) == 44 && sizeof(move_info_t) == 272);
+    CHECK(sizeof(move_info_track_t) == 44 && offsetof(move_info_t, track) == 96);
+    CHECK(offsetof(move_info_t, step_beats) == 272 && offsetof(move_info_t, clips) == 280);
+    CHECK(sizeof(move_info_clip_t) == 20 && sizeof(move_info_track_clips_t) == 164 && sizeof(move_info_t) == 936);
     test_build();
     test_publish_and_compat();
     if (fails) { printf("test_move_info: %d FAILED\n", fails); return 1; }
