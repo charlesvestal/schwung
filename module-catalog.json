@@ -3114,6 +3114,78 @@
       "default_branch": "main",
       "asset_name": "shmove-module.tar.gz",
       "min_host_version": "1.9.4"
+    },
+    {
+      "id": "comp",
+      "name": "Comp",
+      "description": "Soft-knee compressor for guitar, with auto makeup, parallel mix and a gain reduction meter",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "dynamics",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "comp-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "para-eq",
+      "name": "Para EQ",
+      "description": "Parametric EQ: high/low-pass and four bands with frequency, gain and Q",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "filter-eq",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "para-eq-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "double-tap",
+      "name": "Double Tap",
+      "description": "Two-tap delay: each tap's time a note division or ms, per-tap level and pan, feedback, tone, duck",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "double-tap-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "octaver",
+      "name": "Octaver",
+      "description": "Analog-style octave down for guitar (monophonic, zero latency), with dry and octave levels",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "utility",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "octaver-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
+      "id": "lozzy",
+      "name": "Lozzy",
+      "description": "Spectral codec degradation: fewer partials, lower bandwidth, coarse bits, dropped or repeating packets, freeze",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "granular-spectral",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "lozzy-module.tar.gz",
+      "min_host_version": "1.10.0"
+    },
+    {
+      "id": "haze",
+      "name": "Haze",
+      "description": "Ambient reverb that blooms in after the note, with pitched particles for shimmer, ensemble, and lossy codec and worn-tape stages",
+      "author": "Torgeir Thoresen",
+      "component_type": "audio_fx",
+      "subcategory": "reverb",
+      "github_repo": "torgeir/schwung-extra",
+      "default_branch": "main",
+      "asset_name": "haze-module.tar.gz",
+      "min_host_version": "1.10.0"
     }
   ]
 }
