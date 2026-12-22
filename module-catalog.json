@@ -3102,6 +3102,18 @@
       "default_branch": "main",
       "asset_name": "moonds800-module.tar.gz",
       "min_host_version": "1.7.3"
+    },
+    {
+      "id": "shmove",
+      "name": "SHMOVE",
+      "description": "Play a pad and it's written to the next step of Move's own sequencer, with no step button to press. Chords, rests, ties and all your tracks; everything else on Move keeps working.",
+      "author": "clownbaby",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "github_repo": "ClownBaby420/schwung-shmove",
+      "default_branch": "main",
+      "asset_name": "shmove-module.tar.gz",
+      "min_host_version": "1.9.4"
     }
   ]
 }
