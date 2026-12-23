@@ -2424,12 +2424,18 @@ static void shadow_inprocess_render_to_buffer(void) {
                                     la_any_active);
 
             if (skip_deferred_fx) {
-                /* Mark valid with zeros so downstream non-rebuild path, if
-                 * it ran, would get silence — but in practice main path
-                 * replaces mailbox entirely so this is just for safety. */
+                /* The rebuild path runs this slot's FX itself, so nothing is
+                 * deferred. Leave the buffer NOT valid: when every Link track
+                 * starves, the mix falls back to the non-rebuild path in the
+                 * same frame (la_rebuild_gate), and that path must then run
+                 * the FX inline on the synth output. Marking zeros valid here
+                 * made it mix those zeros instead: the slot kept rendering
+                 * and was silent for as long as the Link inputs stayed marked
+                 * active but delivered nothing. Exactly one of the two paths
+                 * runs the FX per frame, so FX state never advances twice. */
                 memset(shadow_slot_fx_deferred[s], 0,
                        sizeof(shadow_slot_fx_deferred[s]));
-                shadow_slot_fx_deferred_valid[s] = 1;
+                shadow_slot_fx_deferred_valid[s] = 0;
             } else if (same_frame_fx && shadow_chain_process_fx) {
                 if (shadow_slot_fx_idle[s] && shadow_slot_idle[s]) {
                     /* Both idle — FX output is silence */
