@@ -1442,6 +1442,10 @@ typedef struct shadow_overlay_state_t {
     /* Pad LED colors (notes 68-99, written by shim from Move's MIDI_OUT cache).
      * Index 0 = note 68 (track 4 pad A), index 31 = note 99 (track 1 pad H). */
     volatile uint8_t  pad_led_colors[32];  /* velocity/color for each pad */
+
+    /* shadow_transport_pulses: 24 PPQN clocks since MIDI Start, refreshed every
+     * frame. The downbeat is pulse 1, not 0 (see transport_grid.h). */
+    volatile uint32_t transport_pulses;
 } shadow_overlay_state_t;
 
 /* ============================================================================
