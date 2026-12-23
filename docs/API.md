@@ -260,6 +260,8 @@ shadow_get_track_window()      // Move's Session track window: Track button k se
                               //   track window + k. 0 on a 4-track set; 0..4 on 8 tracks
 shadow_get_display_mode() / shadow_set_display_overlay(mode)
 shadow_get_overlay_state() / shadow_get_overlay_sequence()
+                              //   .transportPlaying, .transportPulses (24 PPQN since MIDI Start;
+                              //   the downbeat is pulse 1)
 shadow_get_pad_led_snapshot()
 shadow_get_shift_held()
 shadow_get_move_ui_mode()

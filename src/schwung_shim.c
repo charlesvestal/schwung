@@ -7733,6 +7733,9 @@ pre_done:
             int color = led_queue_get_note_led_color(68 + i);
             shadow_overlay_shm->pad_led_colors[i] = (color >= 0) ? (uint8_t)color : 0;
         }
+        /* overlay_sync only runs on state changes; the pulse count moves on
+         * every clock, so publish it here too. */
+        shadow_overlay_shm->transport_pulses = (uint32_t)shadow_transport_pulses;
     }
     TIME_SECTION_START();
     shadow_inject_ui_midi_out();

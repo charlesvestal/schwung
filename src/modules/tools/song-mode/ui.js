@@ -3,8 +3,8 @@
  *
  * Reads the current set's Song.abl to discover clip layout and tempo,
  * then lets the user build an ordered song from pad assignments.
- * Playback triggers pads via move_midi_inject_to_move() and advances
- * automatically based on wall-clock timing.
+ * Playback triggers pads via move_midi_inject_to_move() and advances on
+ * Move's own MIDI clock, so steps stay on Move's bar lines at any tempo.
  *
  * skip_led_clear: true — Move's set overview pad colors stay visible.
  */
@@ -74,12 +74,23 @@ let playbackState = "stopped";
 let currentEntryIndex = 0;
 let playbackStartEntry = 0;  /* entry to return to on stop */
 let playStartTime = 0;
+let entryElapsedBars = 0;    /* position in the current entry, set by tickPlayback */
+/* Position comes from Move's clock (24 PPQN pulses since MIDI Start). The wall
+ * clock is used only if the transport start was never seen: it drifts from
+ * Move, and a late pad press makes the clip start a whole bar late. */
+const PULSES_PER_BAR = 96;
+let clockSynced = false;     /* true = timing from pulses, false = wall clock */
+let entryStartPulse = 0;     /* pulses at the current entry's downbeat */
+let lastPulses = 0;
 let nextEntryQueued = false;
 let playStartPending = 0;    /* startup phase: 0=off, 1=selecting, 2=stopping, 3=starting, 4=wait */
 let playStartPhaseDelay = 0; /* ticks to wait between phases */
 const PHASE_DELAY_TICKS = 3; /* ~50ms between phases */
-const TRANSPORT_WAIT_TIMEOUT = 300; /* ~5s max wait for transport confirmation */
-let transportWaitTicks = 0;
+/* Max wait for the transport to start, in ms. Move waits for a Link bar line
+ * before starting, so allow at least two bars at slow tempos. Timed, not
+ * counted in ticks: the tick rate is not fixed. */
+const TRANSPORT_WAIT_MIN_MS = 5000;
+let transportWaitUntil = 0;
 let loopEnabled = false;     /* loop song from beginning when it ends */
 
 /* Undo */
@@ -574,8 +585,7 @@ function drawListView() {
     } else if (playbackState === "playing") {
         const entry = songEntries[currentEntryIndex];
         const totalBars = getEntryDurationBars(entry) * entry.repeats;
-        const elapsed = (Date.now() - playStartTime) / barDurationMs;
-        const currentBar = Math.min(Math.floor(elapsed) + 1, totalBars);
+        const currentBar = Math.min(Math.floor(entryElapsedBars) + 1, totalBars);
         print(2, 57, "Playing " + (currentEntryIndex + 1) + "/" + countNonEmpty() + " bar " + currentBar + "/" + totalBars, 1);
     } else if (selectedEntry === songEntries.length) {
         print(2, 57, "Click:play  Shift:from top", 1);
@@ -683,6 +693,7 @@ function startPlayback(fromBeginning) {
 
     playStartPending = 1;
     playStartTime = 0;
+    entryElapsedBars = 0;
     nextEntryQueued = false;
     playbackState = "playing";
 }
@@ -691,7 +702,7 @@ function stopPlayback() {
     playbackState = "stopped";
     playStartPending = 0;
     playStartPhaseDelay = 0;
-    transportWaitTicks = 0;
+    transportWaitUntil = 0;
     recordPendingPath = "";
     injectQueue = [];
     pendingNoteOffs = [];
@@ -721,6 +732,32 @@ function firstCompleteEntry() {
     return -1;
 }
 
+/* Pulses since the song's first downbeat, or -1 if unavailable. Move's first
+ * clock after Start IS the downbeat, so the raw count is one ahead. */
+function readTransportPulses() {
+    if (typeof shadow_get_overlay_state !== "function") return -1;
+    const ov = shadow_get_overlay_state();
+    if (!ov || typeof ov.transportPulses !== "number") return -1;
+    return Math.max(0, ov.transportPulses - 1);
+}
+
+function updateEntryElapsed() {
+    if (!clockSynced) {
+        entryElapsedBars = (Date.now() - playStartTime) / barDurationMs;
+        return;
+    }
+    const pulses = readTransportPulses();
+    if (pulses < 0) return;
+    /* The count went back to 0: Move's transport was restarted, and the
+     * playing clips restarted with it. Restart the current entry too. */
+    if (pulses < lastPulses) {
+        entryStartPulse = 0;
+        nextEntryQueued = false;
+    }
+    lastPulses = pulses;
+    entryElapsedBars = (pulses - entryStartPulse) / PULSES_PER_BAR;
+}
+
 function tickPlayback() {
     if (playbackState !== "playing") return;
     if (playStartPending > 0) return; /* waiting for clips to load before timing starts */
@@ -728,7 +765,8 @@ function tickPlayback() {
 
     const entry = songEntries[currentEntryIndex];
     const totalBars = getEntryDurationBars(entry) * entry.repeats;
-    const elapsed = (Date.now() - playStartTime) / barDurationMs;
+    updateEntryElapsed();
+    const elapsed = entryElapsedBars;
 
     /* Pre-trigger next entry 1 beat (0.25 bars) before end.
      * Move quantizes clip launches to bar boundaries, so selecting
@@ -771,7 +809,11 @@ function tickPlayback() {
         /* Wake slots before step transition in case new tracks become active */
         if (typeof host_wake_all_slots === "function") host_wake_all_slots();
         currentEntryIndex = nextIdx;
-        playStartTime = Date.now();
+        /* Advance by the entry's length, not to "now", so the time this tick
+         * ran late is not added to every following entry. */
+        entryStartPulse += totalBars * PULSES_PER_BAR;
+        playStartTime += totalBars * barDurationMs;
+        entryElapsedBars = 0;
         nextEntryQueued = false;
     }
 }
@@ -791,7 +833,13 @@ function triggerEntry(entryIndex) {
     /* Only inject note-ons now. Note-offs are deferred by ~10 ticks
      * so Move sees them in separate MIDI_IN frames. Sending note-on
      * and note-off in the same frame can cause Move to ignore the press. */
-    for (const note of noteOns) queueInjectNote(note, 127);
+    /* All presses go out together, like a chord. Sent one by one, track 4 went
+     * last and was the first to miss the bar line. */
+    if (noteOns.length > 0) {
+        const chord = [];
+        for (const note of noteOns) chord.push(0x09, 0x90, note, 127);
+        injectQueue.push(chord);
+    }
     for (const note of noteOns) pendingNoteOffs.push({ note: note, ticks: 10 });
 }
 
@@ -814,10 +862,10 @@ function queuePlayToggle() {
 }
 
 let lastInjectTime = 0;
-const INJECT_INTERVAL_MS = 50; /* 50ms between packets — matches test tool timing */
+const INJECT_INTERVAL_MS = 50; /* 50ms between queue items — matches test tool timing */
 
 function drainInjectQueue() {
-    /* Drain 1 packet per call, throttled to INJECT_INTERVAL_MS minimum. */
+    /* Drain 1 item (one packet, or one chord of pad presses) per call, throttled to INJECT_INTERVAL_MS minimum. */
     const now = Date.now();
     if (injectQueue.length > 0 && (now - lastInjectTime) >= INJECT_INTERVAL_MS) {
         const pkt = injectQueue.shift();
@@ -841,7 +889,7 @@ function drainInjectQueue() {
      *   Phase 1: queue drained → Play toggle (2nd, stop transport)
      *   Phase 2: drained → unmute + Play toggle (3rd, start with correct pads)
      *   Phase 3: drained → wait for transportPlaying confirmation (Link quantize)
-     *   Phase 3 has a ~5s timeout fallback. */
+     *   Phase 3 has a timeout fallback (at least 5 s). */
     if (playStartPending > 0 && injectQueue.length === 0 && pendingNoteOffs.length === 0) {
         if (playStartPhaseDelay > 0) {
             playStartPhaseDelay--;
@@ -859,7 +907,7 @@ function drainInjectQueue() {
             queuePlayToggle();
             playStartPending = 3;
             playStartPhaseDelay = PHASE_DELAY_TICKS;
-            transportWaitTicks = TRANSPORT_WAIT_TIMEOUT;
+            transportWaitUntil = Date.now() + Math.max(TRANSPORT_WAIT_MIN_MS, 2 * barDurationMs);
             console.log("song-mode: phase 2 done, unmuted, toggling play (start)");
         } else if (playStartPending === 3) {
             /* Phase 3: wait for transport to actually start (Link quantize delay). */
@@ -870,13 +918,20 @@ function drainInjectQueue() {
             } else {
                 transportUp = true; /* no overlay → assume immediate */
             }
-            transportWaitTicks--;
-            if (!transportUp && transportWaitTicks > 0) return; /* keep polling */
-            if (transportWaitTicks <= 0) {
+            const timedOut = Date.now() >= transportWaitUntil;
+            if (!transportUp && !timedOut) return; /* keep polling */
+            if (!transportUp) {
                 console.log("song-mode: transport wait timeout, starting timer anyway");
             }
             playStartPending = 0;
             playStartTime = Date.now();
+            const pulses = transportUp ? readTransportPulses() : -1;
+            clockSynced = pulses >= 0;
+            if (clockSynced) {
+                /* Start was seen a few pulses ago; the entry began on that bar line. */
+                entryStartPulse = Math.floor(pulses / PULSES_PER_BAR) * PULSES_PER_BAR;
+                lastPulses = pulses;
+            }
             /* Start deferred recording now that transport is stable */
             if (recordPendingPath) {
                 /* Song mode records the Schwung mix output, not mic. */
