@@ -3213,6 +3213,21 @@
       "default_branch": "main",
       "asset_name": "haze-module.tar.gz",
       "min_host_version": "1.10.0"
+    },
+    {
+      "id": "tinyvisuals",
+      "name": "TinyVisuals",
+      "description": "Turns the Move into a VJ: visuals on a TV (Chromecast) or in any browser that follow the beat, the kick and the drops of whatever the Move plays. 24 scenes and 239 MilkDrop presets, pads to paint with, a Virtual VJ that runs the show, and a phone remote. Contains flashing images.",
+      "author": "fleshinachair",
+      "component_type": "overtake",
+      "subcategory": "utility",
+      "tags": [
+        "has-remote-ui"
+      ],
+      "github_repo": "fleshinachair/tinyvisuals",
+      "default_branch": "main",
+      "asset_name": "TinyVisuals.tar.gz",
+      "min_host_version": "1.10.0"
     }
   ]
 }
