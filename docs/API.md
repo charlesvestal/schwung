@@ -449,8 +449,13 @@ Schwung does not publish it. Same fields as `move_info.h` (docs/MODULES.md), in
 camelCase: `valid`, `changes` (bumps on any change), `playing`, `metronomeOn`,
 `midiClockSync`, `inputMonitoring`, `rootNote`, `selectedTrack`, `globalQuant`,
 `globalQuantName`, `tsUpper`, `tsLower`, `tempo`, `groove`, `masterDb`,
-`songBeats`, `scale`, and `tracks[4]` of `{name, colorId, type, muted, soloed,
-selected, volumeDb}`. Unknown values keep the header's convention (-1 / 255 /
+`songBeats`, `scale`, `stepBeats` (one step button, 1/16 = 0.25; 0 = unknown),
+`stepTriplet`, and `tracks[4]` of `{name, colorId, type, muted, soloed,
+selected, volumeDb, currentSlot, launchState, drumRack, slots}`.
+`slots` is `null` when unknown, otherwise 8 entries: `null` for an empty slot,
+or `{loopOn, regionStart, regionEnd, loopStart, loopEnd}` in beats. `currentSlot`
+is the slot playing, or selected while stopped (-1 = none); `launchState` is 0
+nothing launched yet, 1 `currentSlot` is current, 2 the track was stopped. Unknown values keep the header's convention (-1 / 255 /
 negative / `""`); treat everything as unknown while `valid` is false. A
 seqlock copy of a few hundred bytes — cheap enough to call from `tick()`;
 watch `changes` to redraw only when something moved.

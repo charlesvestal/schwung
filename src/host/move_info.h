@@ -30,9 +30,9 @@
  * COMPATIBILITY. The struct begins with its own size and version, and fields
  * are only ever APPENDED. A reader copies min(its size, the writer's size) and
  * zero-fills the rest, so an old module on a new Schwung and a new module on
- * an old Schwung both work: a field the host does not know reads as its
- * UNKNOWN value. Check `size` (or the field's unknown value) before trusting a
- * field added after MOVE_INFO_VERSION 1.
+ * an old Schwung both work. Fields the host does not know read as 0, so every
+ * field added after version 1 is laid out so that 0 means UNKNOWN: test
+ * clips[t].valid and step_beats > 0 before using what goes with them.
  *
  * UNKNOWN is always explicit: -1 for ints, 255 for flags, a negative float,
  * "" for text. `valid` 0 means Move's document is not being read at all right
@@ -46,13 +46,14 @@
 #include <stdint.h>
 #include <string.h>
 
-#define MOVE_INFO_VERSION   1
+#define MOVE_INFO_VERSION   2   /* 2: clips, step grid */
 #define MOVE_INFO_SHM_NAME  "/schwung-move-info"
 #define MOVE_INFO_MAGIC     "MOVEINF"
 /* Tracks 1-4 only. Tracks past 4, in a set that has them, are not reported
  * here (the layout is fixed), and while one of them is selected
  * `selected_track` is -1. */
 #define MOVE_INFO_TRACKS    4
+#define MOVE_INFO_SLOTS     8       /* clip slots per track */
 
 typedef struct {
     char    name[32];       /* the track's name as typed on Move; "" = unnamed */
@@ -64,6 +65,26 @@ typedef struct {
     uint8_t _pad[2];
     float   volume_db;      /* the track's volume fader, dB (0 = unity); <= -1000 unknown */
 } move_info_track_t;
+
+/* One clip slot. Beats are CLIP time in quarter notes, as Move stores them. */
+typedef struct {
+    uint8_t exists;         /* 1 = the slot holds a clip; 0 = empty, all below 0 */
+    uint8_t loop_on;        /* 1 = the clip plays its loop, 0 = its region */
+    uint8_t _pad[2];
+    float   region_start, region_end;
+    float   loop_start, loop_end;
+} move_info_clip_t;
+
+/* A track's clip slots (version 2). Nothing here means anything unless
+ * `valid` is 1 -- in particular, "no clip" is valid == 1 && exists == 0. */
+typedef struct {
+    uint8_t valid;
+    int8_t  current_slot;   /* 0..7: playing, or selected while stopped; -1 = none */
+    int8_t  launch_state;   /* 0 nothing launched yet, 1 current_slot is current,
+                             * 2 the track was stopped (an empty slot was picked); -1 unknown */
+    int8_t  drum_rack;      /* 1 = the instrument contains a Drum Rack, 0 = no, -1 unknown */
+    move_info_clip_t slot[MOVE_INFO_SLOTS];
+} move_info_track_clips_t;
 
 typedef struct {
     uint32_t size;          /* bytes the WRITER filled: sizeof(move_info_t) of the host */
@@ -86,6 +107,11 @@ typedef struct {
     char     global_quant_name[24]; /* "none" "eightBars" .. "bar" .. "sixteenth" ..; "" unknown */
     double   song_beats;    /* transport position, beats since Play; < 0 unknown */
     move_info_track_t track[MOVE_INFO_TRACKS];
+    /* ---- version 2 ---- */
+    float    step_beats;    /* one step button, in beats (1/16 = 0.25); 0 unknown */
+    uint8_t  step_triplet;  /* 1 = triplet grid: every fourth step button is dead */
+    uint8_t  _pad2[3];
+    move_info_track_clips_t clips[MOVE_INFO_TRACKS];
 } move_info_t;
 
 /* The segment: a seqlocked copy. `seq` is odd while the writer is inside. */

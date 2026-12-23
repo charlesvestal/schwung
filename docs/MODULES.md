@@ -1632,6 +1632,13 @@ if (move_info_read(&mi) && mi.valid) {
      * mi.midi_clock_sync, mi.input_monitoring, mi.playing, mi.song_beats,
      * mi.selected_track, mi.master_db, and per track: name, color_id, type,
      * muted, soloed, selected, volume_db */
+
+    /* Clips, from MOVE_INFO_VERSION 2: does the current slot hold one? */
+    const move_info_track_clips_t *c = &mi.clips[0];
+    if (c->valid && c->current_slot >= 0 && c->slot[c->current_slot].exists) {
+        /* .region_start/.region_end, .loop_on, .loop_start/.loop_end, in beats */
+    }
+    /* also c->launch_state, c->drum_rack, mi.step_beats, mi.step_triplet */
 }
 ```
 
@@ -1649,9 +1656,12 @@ if (move_info_read(&mi) && mi.valid) {
   are Move's own; the firmware's names are passed through as Move spells them.
 - **Compatibility is by size.** The struct starts with `size` and `version`
   and only ever grows at the end; a reader copies what it knows and the rest
-  is zero. An old module on a new Schwung and a new module on an old Schwung
+  is zero. Clips came in version 2: on an older Schwung `clips[t].valid` is 0,
+  which means unknown, not empty. An old module on a new Schwung and a new module on an old Schwung
   both work — `move_info_read()` returns 0 on a Schwung that does not publish
   it, and never crashes.
+- **Use this, not `move_model_on` / `move_model.json`.** Those are diagnostics:
+  their format changes without notice and arming them writes logs.
 
 JS modules call `host_get_move_info()` (docs/API.md) for the same fields.
 

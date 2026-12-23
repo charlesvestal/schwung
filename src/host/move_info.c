@@ -11,6 +11,8 @@
 #define MOVE_INFO_NO_READER
 #include "move_info_pub.h"
 
+_Static_assert(MOVE_INFO_SLOTS == MM_SLOTS, "move_info publishes every clip slot the model reads");
+
 #include <pthread.h>
 
 #include <fcntl.h>
@@ -55,6 +57,8 @@ static void copy_str(char *dst, size_t cap, const char *src)
     memset(dst + n, 0, cap - n);
 }
 
+static float beats(double v) { return isfinite(v) ? (float)v : 0.0f; }
+
 void move_info_build(const move_model_t *m, int live, move_info_t *o)
 {
     memset(o, 0, sizeof *o);
@@ -71,6 +75,7 @@ void move_info_build(const move_model_t *m, int live, move_info_t *o)
         T->color_id = -1; T->type = -1;
         T->muted = T->soloed = T->selected = 255;
         T->volume_db = -1000.0f;
+        o->clips[t].current_slot = o->clips[t].launch_state = o->clips[t].drum_rack = -1;
     }
     if (!o->valid) return;
 
@@ -94,6 +99,10 @@ void move_info_build(const move_model_t *m, int live, move_info_t *o)
     if (m->groove >= 0 && isfinite(m->groove)) o->groove = (float)m->groove;
     if (m->master_valid && isfinite(m->master_db)) o->master_db = (float)m->master_db;
     copy_str(o->scale, sizeof o->scale, m->scale);
+    if (m->step_beats > 0 && isfinite(m->step_beats)) {
+        o->step_beats = (float)m->step_beats;
+        o->step_triplet = m->step_triplet ? 1 : 0;
+    }
     for (int t = 0; t < MOVE_INFO_TRACKS; t++) {       /* tracks 0-3 exist in every valid set */
         const mm_track_t *S = &m->track[t];
         move_info_track_t *T = &o->track[t];
@@ -105,6 +114,22 @@ void move_info_build(const move_model_t *m, int live, move_info_t *o)
             T->muted = S->muted ? 1 : 0;
             T->soloed = S->soloed ? 1 : 0;
             if (isfinite(S->volume)) T->volume_db = (float)S->volume;
+        }
+        move_info_track_clips_t *C = &o->clips[t];
+        C->valid = 1;
+        if (S->playing_slot >= 0 && S->playing_slot < MOVE_INFO_SLOTS) C->current_slot = (int8_t)S->playing_slot;
+        if (S->mode >= 0 && S->mode <= 2) C->launch_state = (int8_t)S->mode;
+        if (S->drum_rack == 0 || S->drum_rack == 1) C->drum_rack = (int8_t)S->drum_rack;
+        for (int k = 0; k < MOVE_INFO_SLOTS; k++) {
+            const mm_clip_t *c = &S->slot[k];
+            if (!c->exists) continue;
+            move_info_clip_t *d = &C->slot[k];
+            d->exists = 1;
+            d->loop_on = c->loop_on ? 1 : 0;
+            d->region_start = beats(c->region_start);
+            d->region_end = beats(c->region_end);
+            d->loop_start = beats(c->loop_start);
+            d->loop_end = beats(c->loop_end);
         }
     }
 }
