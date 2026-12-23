@@ -855,9 +855,7 @@
       "author": "AnomalyCat",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
-      "tags": [
-        "drums"
-      ],
+      "tags": [],
       "github_repo": "Justananomaly/move-it-cat",
       "default_branch": "main",
       "asset_name": "move-it-cat-v1.3.tar.gz",
