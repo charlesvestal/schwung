@@ -876,6 +876,19 @@
       "min_host_version": "0.7.4"
     },
     {
+      "id": "move-it-cat",
+      "name": "Move it, Cat!",
+      "description": "Synthwave, retrowave, darkwave & vaporwave drum machine: 16 kits tuned by AnomalyCat, per-pad tape & lo-fi, tom pitch, gated room, bus glue, reverse swell.",
+      "author": "AnomalyCat",
+      "component_type": "sound_generator",
+      "subcategory": "drum-machine",
+      "tags": [],
+      "github_repo": "Justananomaly/move-it-cat",
+      "default_branch": "main",
+      "asset_name": "move-it-cat-v1.3.tar.gz",
+      "min_host_version": "1.10.0"
+    },
+    {
       "id": "rex",
       "name": "REX Player",
       "description": "Propellerhead ReCycle (.rx2/.rex) slice player with DWOP lossless decoder",
@@ -1315,6 +1328,21 @@
       "default_branch": "master",
       "asset_name": "euclidrum-module.tar.gz",
       "min_host_version": "0.5.8"
+    },
+    {
+      "id": "play-it-cat",
+      "name": "Play it, Cat!",
+      "description": "Transport-synced synthwave pattern player: 24 grooves, Energy knob, 12 fills, drops. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits.",
+      "author": "AnomalyCat",
+      "component_type": "midi_fx",
+      "subcategory": "sequencer",
+      "tags": [
+        "generative"
+      ],
+      "github_repo": "Justananomaly/play-it-cat",
+      "default_branch": "main",
+      "asset_name": "play-it-cat-v1.3.tar.gz",
+      "min_host_version": "1.10.0"
     },
     {
       "id": "branchage",
