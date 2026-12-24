@@ -3256,6 +3256,21 @@
       "default_branch": "main",
       "asset_name": "TinyVisuals.tar.gz",
       "min_host_version": "1.10.0"
+    },
+    {
+      "id": "moonbow",
+      "name": "Moonbow",
+      "description": "Electric guitar with an electronic bow. Physical model of a steel string with endless sustain, hammer-ons, pull-offs, fretted slides, vibrato and blooming harmonics. Voice knob sweeps from flute through clarinet and guitar to violin. Monophonic.",
+      "author": "Izzie G",
+      "component_type": "sound_generator",
+      "subcategory": "physical-modeling",
+      "tags": [
+        "mono"
+      ],
+      "github_repo": "izzieg-byte/schwung-moonbow",
+      "default_branch": "main",
+      "asset_name": "moonbow-module.tar.gz",
+      "min_host_version": "1.0.0"
     }
   ]
 }
