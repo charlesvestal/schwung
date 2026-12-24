@@ -2247,7 +2247,10 @@
       "author": "sd88me",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
-      "tags": ["bass", "generative"],
+      "tags": [
+        "bass",
+        "generative"
+      ],
       "github_repo": "sd88me/schwung-acid",
       "default_branch": "master",
       "asset_name": "acid-module.tar.gz",
@@ -2363,7 +2366,9 @@
       "author": "Samir Caus",
       "component_type": "overtake",
       "subcategory": "utility",
-      "tags": ["chord"],
+      "tags": [
+        "chord"
+      ],
       "github_repo": "samircaus/move-anything-snake",
       "default_branch": "main",
       "asset_name": "snake-module.tar.gz",
@@ -2481,7 +2486,10 @@
       "author": "fleshinachair",
       "component_type": "audio_fx",
       "subcategory": "utility",
-      "tags": ["needs-line-in", "vocal"],
+      "tags": [
+        "needs-line-in",
+        "vocal"
+      ],
       "github_repo": "fleshinachair/TinyVoice",
       "default_branch": "main",
       "asset_name": "TinyVoice.tar.gz",
@@ -2494,7 +2502,11 @@
       "author": "Emilie Gillet (port: filliformes)",
       "component_type": "audio_fx",
       "subcategory": "granular-spectral",
-      "tags": ["granular", "lo-fi", "tape"],
+      "tags": [
+        "granular",
+        "lo-fi",
+        "tape"
+      ],
       "github_repo": "filliformes/gresil-move",
       "default_branch": "main",
       "asset_name": "gresil-module.tar.gz",
@@ -2507,7 +2519,10 @@
       "author": "sd88me",
       "component_type": "sound_generator",
       "subcategory": "mono-bass",
-      "tags": ["polyphonic", "vintage-emulation"],
+      "tags": [
+        "polyphonic",
+        "vintage-emulation"
+      ],
       "github_repo": "sd88me/schwung-model72",
       "default_branch": "main",
       "asset_name": "model-72-module.tar.gz",
@@ -2536,6 +2551,22 @@
       "default_branch": "main",
       "asset_name": "shimmerwash-module.tar.gz",
       "min_host_version": "0.12.0"
+    },
+    {
+      "id": "gematria",
+      "name": "Gematria",
+      "description": "Clocked dub delay: a tempo-locked echo engine with thirteen vintage tape machines, a three-room reverb and a seven-type filter that can sit before the echo or at the end of the chain",
+      "author": "elliotmross-max",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": [
+        "tape",
+        "vintage-emulation"
+      ],
+      "github_repo": "elliotmross-max/gematria",
+      "default_branch": "back-to-working",
+      "asset_name": "gematria-module.tar.gz",
+      "min_host_version": "0.3.0"
     }
   ]
 }
