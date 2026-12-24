@@ -3084,8 +3084,7 @@ int shadow_inprocess_load_chain(void) {
             if (asize > 10) {
                 shadow_plugin_v2->set_param(
                     shadow_chain_slots[i].instance, "load_file", autosave_path);
-                shadow_chain_slots[i].active = 1;
-                shadow_chain_slots[i].fade.target = 1.0f;
+                shadow_slot_activate(&shadow_chain_slots[i]);
                 shadow_chain_slots[i].patch_index = -1;
                 /* Query channel settings from loaded autosave */
                 shadow_slot_refresh_default_fwd(i);
@@ -3098,6 +3097,12 @@ int shadow_inprocess_load_chain(void) {
                 }
                 continue;
             }
+            /* The file is there and says EMPTY ("{}"). That is the answer: the
+             * name lookup below is for a slot with no saved state at all. An
+             * empty slot is named "Untitled", so with a preset of that name on
+             * disk the lookup loaded it into every empty slot. */
+            shadow_slot_deactivate(&shadow_chain_slots[i]);
+            continue;
         }
 
         /* Fall back to name-based lookup from config */
@@ -3114,7 +3119,7 @@ int shadow_inprocess_load_chain(void) {
             char idx_str[16];
             snprintf(idx_str, sizeof(idx_str), "%d", idx);
             shadow_plugin_v2->set_param(shadow_chain_slots[i].instance, "load_patch", idx_str);
-            shadow_chain_slots[i].active = 1;
+            shadow_slot_activate(&shadow_chain_slots[i]);
             shadow_slot_load_capture(i, idx);
             shadow_slot_refresh_default_fwd(i);
             shadow_apply_patch_channels(i);
@@ -3283,8 +3288,7 @@ void shadow_inprocess_handle_ui_request(void) {
     snprintf(idx_str, sizeof(idx_str), "%d", patch_index);
     shadow_plugin_v2->set_param(shadow_chain_slots[slot].instance, "load_patch", idx_str);
     shadow_chain_slots[slot].patch_index = patch_index;
-    shadow_chain_slots[slot].active = 1;
-    shadow_chain_slots[slot].fade.target = 1.0f;
+    shadow_slot_activate(&shadow_chain_slots[slot]);
 
     if (shadow_plugin_v2->get_param) {
         char key[32];
@@ -3368,8 +3372,7 @@ void shadow_process_fade_completions(void) {
             snprintf(idx_str, sizeof(idx_str), "%d", patch_index);
             shadow_plugin_v2->set_param(shadow_chain_slots[slot].instance, "load_patch", idx_str);
             shadow_chain_slots[slot].patch_index = patch_index;
-            shadow_chain_slots[slot].active = 1;
-    shadow_chain_slots[slot].fade.target = 1.0f;
+            shadow_slot_activate(&shadow_chain_slots[slot]);
 
             /* Read back patch name */
             if (shadow_plugin_v2->get_param) {
@@ -5127,8 +5130,7 @@ static void shadow_slot_after_forwarded_write(int slot, const char *key, const c
 {
     if (strcmp(key, "synth:module") == 0) {
         if (value[0] != '\0') {
-            shadow_chain_slots[slot].active = 1;
-            shadow_chain_slots[slot].fade.target = 1.0f;
+            shadow_slot_activate(&shadow_chain_slots[slot]);
             shadow_slot_refresh_default_fwd(slot);
             shadow_ui_state_update_slot(slot);
         }
@@ -5143,8 +5145,7 @@ static void shadow_slot_after_forwarded_write(int slot, const char *key, const c
         value[0] != '\0' &&
         shadow_slot_has_loaded_component(shadow_plugin_v2,
                                          shadow_chain_slots[slot].instance)) {
-        shadow_chain_slots[slot].active = 1;
-        shadow_chain_slots[slot].fade.target = 1.0f;
+        shadow_slot_activate(&shadow_chain_slots[slot]);
     }
     if (strcmp(key, "load_file") == 0) {
         shadow_slot_refresh_default_fwd(slot);   /* the set-restore path, too */
@@ -5167,10 +5168,16 @@ static void shadow_slot_after_forwarded_write(int slot, const char *key, const c
          * probe covers all eight of each in three. */
         if (shadow_slot_has_loaded_component(shadow_plugin_v2,
                                              shadow_chain_slots[slot].instance)) {
-            shadow_chain_slots[slot].active = 1;
-            shadow_chain_slots[slot].fade.target = 1.0f;
+            shadow_slot_activate(&shadow_chain_slots[slot]);
             shadow_ui_state_update_slot(slot);
         }
+    }
+    /* The set switch empties every slot with this before it loads the new
+     * set's. Left active, a slot that stays empty kept whatever fade state
+     * the old set gave it instead of passing Move's track through. */
+    if (strcmp(key, "clear") == 0) {
+        shadow_slot_deactivate(&shadow_chain_slots[slot]);
+        capture_clear(&shadow_chain_slots[slot].capture);
     }
     if (strcmp(key, "load_patch") == 0 ||
         strcmp(key, "patch") == 0) {
@@ -5181,8 +5188,7 @@ static void shadow_slot_after_forwarded_write(int slot, const char *key, const c
             capture_clear(&shadow_chain_slots[slot].capture);
             shadow_chain_slots[slot].patch_name[0] = '\0';
         } else {
-            shadow_chain_slots[slot].active = 1;
-            shadow_chain_slots[slot].fade.target = 1.0f;
+            shadow_slot_activate(&shadow_chain_slots[slot]);
             shadow_chain_slots[slot].patch_index = idx;
             shadow_slot_load_capture(slot, idx);
 
