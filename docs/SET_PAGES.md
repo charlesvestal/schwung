@@ -63,6 +63,14 @@ behind:
   then to the first free slot on the page, and heals the metadata on save.
 - A malformed line is ignored.
 
+## Copies of the same Set
+
+One Set can be on two pages, probably from page changes before 1.11 (#764). Every copy is
+shown and can be moved, and the page lists which Sets have copies. The first
+copy's `id` is its folder name; a further copy on an inactive page has the `id`
+`folder/page`. A save refuses to put two copies on one page, because their
+folders have the same name, and never deletes a copy.
+
 ## Revision and recovery
 
 The snapshot's revision hashes `current_page.txt` plus file metadata (path,

@@ -70,6 +70,8 @@ func releaseSetPagesLock(f *os.File) {
 	_ = f.Close()
 }
 
+// ID is the Set's folder name. When inactive pages hold copies of the same Set,
+// the copies after the first are "folder/page" so that each can be moved.
 type setPageItem struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
@@ -141,6 +143,13 @@ func setPageDir(root string, page int) string {
 }
 func safeSetID(id string) bool {
 	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/\\ \t\r\n")
+}
+
+// setPageFolder returns the folder name for a setPageItem ID. A folder name
+// cannot contain "/", so the page suffix is unambiguous.
+func setPageFolder(id string) string {
+	folder, _, _ := strings.Cut(id, "/")
+	return folder
 }
 
 func readSetPages(root string) (*setPageSnapshot, error) {
@@ -262,15 +271,18 @@ func readSetPagesLocked(root string) (*setPageSnapshot, error) {
 			if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 				continue
 			}
-			id := entry.Name()
-			if !safeSetID(id) {
+			folder := entry.Name()
+			if !safeSetID(folder) {
 				return nil, errors.New("invalid set id")
 			}
+			// Page changes before 1.11 probably left some copies behind
+			// (#764). Show every copy: refusing to load hid all the pages.
+			id := folder
 			if _, exists := s.location[id]; exists {
-				return nil, fmt.Errorf("duplicate set %s", id)
+				id = fmt.Sprintf("%s/%d", folder, p)
 			}
-			path := filepath.Join(dir, id)
-			setAttrs := attrs[id]
+			path := filepath.Join(dir, folder)
+			setAttrs := attrs[folder]
 			if setAttrs == nil {
 				setAttrs = map[string]string{}
 			}
@@ -319,7 +331,7 @@ func readSetPagesLocked(root string) (*setPageSnapshot, error) {
 			if e != nil {
 				return nil, e
 			}
-			name := id
+			name := folder
 			for _, item := range sub {
 				if item.IsDir() && !strings.HasPrefix(item.Name(), ".") {
 					name = item.Name()
@@ -366,6 +378,7 @@ func saveSetPages(root, revision string, layout [][]string) (result error) {
 		if len(page) != setPageSlots {
 			return errors.New("invalid slot count")
 		}
+		folders := map[string]bool{}
 		for slot, id := range page {
 			if id == "" {
 				continue
@@ -379,6 +392,10 @@ func saveSetPages(root, revision string, layout [][]string) (result error) {
 			if _, ok := destination[id]; ok {
 				return errors.New("duplicate set")
 			}
+			if folders[setPageFolder(id)] {
+				return errors.New("two copies of a Set cannot be on the same page")
+			}
+			folders[setPageFolder(id)] = true
 			destination[id] = p
 			slots[id] = slot
 		}
@@ -455,17 +472,21 @@ func saveSetPages(root, revision string, layout [][]string) (result error) {
 			}
 		}
 	}
+	// Folder names cannot contain a space, so staged copies cannot collide.
+	staged := func(id string) string {
+		return filepath.Join(stage, strings.Replace(id, "/", " page ", 1))
+	}
 	for _, id := range ids {
-		src := filepath.Join(setPageDir(root, s.location[id]), id)
-		tmp := filepath.Join(stage, id)
+		src := filepath.Join(setPageDir(root, s.location[id]), setPageFolder(id))
+		tmp := staged(id)
 		if err = os.Rename(src, tmp); err != nil {
 			return err
 		}
 		moves = append(moves, moved{src, tmp})
 	}
 	for _, id := range ids {
-		src := filepath.Join(stage, id)
-		dst := filepath.Join(setPageDir(root, destination[id]), id)
+		src := staged(id)
+		dst := filepath.Join(setPageDir(root, destination[id]), setPageFolder(id))
 		if _, e := os.Lstat(dst); e == nil {
 			return errors.New("destination collision")
 		} else if !os.IsNotExist(e) {
@@ -487,7 +508,7 @@ func saveSetPages(root, revision string, layout [][]string) (result error) {
 			if destination[id] != p {
 				continue
 			}
-			fmt.Fprintln(&manifest, id)
+			fmt.Fprintln(&manifest, setPageFolder(id))
 			attrs := s.attrs[id]
 			keys := make([]string, 0, len(attrs))
 			for key := range attrs {
@@ -499,7 +520,7 @@ func saveSetPages(root, revision string, layout [][]string) (result error) {
 				if key == "user.song-index" {
 					v = strconv.Itoa(slots[id])
 				}
-				fmt.Fprintf(&b, "%s %s %s\n", id, key, v)
+				fmt.Fprintf(&b, "%s %s %s\n", setPageFolder(id), key, v)
 			}
 		}
 		for name, contents := range map[string]string{"xattrs.txt": b.String(), "manifest.txt": manifest.String()} {

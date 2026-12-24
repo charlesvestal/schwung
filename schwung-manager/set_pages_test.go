@@ -360,3 +360,120 @@ func TestSetPagesShowsActiveSetsWithoutAllowingEdits(t *testing.T) {
 		t.Fatal("accepted active page edit")
 	}
 }
+
+// writeSetPagesFixture creates files under set_pages/.
+func writeSetPagesFixture(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for path, data := range files {
+		full := filepath.Join(root, "set_pages", path)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func emptySetPagesLayout() [][]string {
+	layout := make([][]string, setPageCount)
+	for i := range layout {
+		layout[i] = make([]string, setPageSlots)
+	}
+	return layout
+}
+
+func duplicateSetFixture(t *testing.T) string {
+	root := t.TempDir()
+	writeSetPagesFixture(t, root, map[string]string{
+		"current_page.txt":         "0\n",
+		"page_1/dup/Song/Song.abl": "first copy",
+		"page_1/xattrs.txt":        "dup user.song-index 3\ndup user.song-color 4\n",
+		"page_2/dup/Song/Song.abl": "second copy",
+		"page_2/other/B/Song.abl":  "other",
+		"page_2/xattrs.txt":        "dup user.song-index 7\ndup user.song-color 9\nother user.song-index 0\n",
+	})
+	return root
+}
+
+func TestSetPagesShowsBothCopiesOfADuplicateSet(t *testing.T) {
+	snap, err := readSetPages(duplicateSetFixture(t))
+	if err != nil {
+		t.Fatalf("one duplicate Set blocked every page: %v", err)
+	}
+	a, b := snap.Pages[1][3], snap.Pages[2][7]
+	if a == nil || b == nil {
+		t.Fatalf("a copy is missing: %v %v", a, b)
+	}
+	if a.ID == b.ID {
+		t.Fatalf("both copies have the ID %q, so a save cannot tell them apart", a.ID)
+	}
+	if setPageFolder(a.ID) != "dup" || setPageFolder(b.ID) != "dup" {
+		t.Fatalf("IDs do not name the folder: %q %q", a.ID, b.ID)
+	}
+	if *a.Color != 4 || *b.Color != 9 {
+		t.Fatalf("copies share attributes: colors %d %d", *a.Color, *b.Color)
+	}
+}
+
+func TestSetPagesMovesDuplicateCopiesIndependently(t *testing.T) {
+	root := duplicateSetFixture(t)
+	snap, err := readSetPages(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Swap the copies between their pages: each destination already holds a
+	// folder of the same name.
+	layout := emptySetPagesLayout()
+	layout[1][5] = snap.Pages[2][7].ID
+	layout[2][6] = snap.Pages[1][3].ID
+	layout[4][0] = snap.Pages[2][0].ID
+	if err := saveSetPages(root, snap.Revision, layout); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"page_1/dup/Song/Song.abl": "second copy",
+		"page_2/dup/Song/Song.abl": "first copy",
+		"page_4/other/B/Song.abl":  "other",
+		"page_1/xattrs.txt":        "dup user.song-color 9\ndup user.song-index 5\n",
+		"page_2/xattrs.txt":        "dup user.song-color 4\ndup user.song-index 6\n",
+		"page_1/manifest.txt":      "# Set page manifest - page 1\ndup\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(root, "set_pages", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Errorf("%s = %q, want %q", path, got, want)
+		}
+	}
+	if _, err := readSetPages(root); err != nil {
+		t.Fatalf("later load blocked: %v", err)
+	}
+}
+
+func TestSetPagesRefusesTwoCopiesOnOnePage(t *testing.T) {
+	root := duplicateSetFixture(t)
+	snap, err := readSetPages(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := emptySetPagesLayout()
+	layout[3][0] = snap.Pages[1][3].ID
+	layout[3][1] = snap.Pages[2][7].ID
+	layout[2][0] = snap.Pages[2][0].ID
+	if err := saveSetPages(root, snap.Revision, layout); err == nil || !strings.Contains(err.Error(), "same page") {
+		t.Fatalf("two copies on one page returned %v", err)
+	}
+	// Leaving a copy out must fail too: a save never deletes one.
+	layout[3][1] = ""
+	if err := saveSetPages(root, snap.Revision, layout); err == nil {
+		t.Fatal("accepted a layout without one of the copies")
+	}
+	for path, want := range map[string]string{"page_1": "first copy", "page_2": "second copy"} {
+		got, err := os.ReadFile(filepath.Join(root, "set_pages", path, "dup", "Song", "Song.abl"))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s changed by a refused save: %q %v", path, got, err)
+		}
+	}
+}
