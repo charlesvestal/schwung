@@ -2303,7 +2303,10 @@
       "author": "sd88me",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
-      "tags": ["bass", "generative"],
+      "tags": [
+        "bass",
+        "generative"
+      ],
       "github_repo": "sd88me/schwung-acid",
       "default_branch": "master",
       "asset_name": "acid-module.tar.gz",
@@ -2357,12 +2360,18 @@
       "author": "legsmechanical",
       "component_type": "midi_fx",
       "subcategory": "arpeggiator",
-      "tags": ["bass", "generative"],
+      "tags": [
+        "bass",
+        "generative"
+      ],
       "github_repo": "legsmechanical/schwung-plank",
       "default_branch": "main",
       "asset_name": "plank-player-module.tar.gz",
       "min_host_version": "1.7.3",
-      "requires_modules": ["plank", "plank-amp"]
+      "requires_modules": [
+        "plank",
+        "plank-amp"
+      ]
     },
     {
       "id": "plank",
@@ -2371,7 +2380,10 @@
       "author": "legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
-      "tags": ["bass", "mono"],
+      "tags": [
+        "bass",
+        "mono"
+      ],
       "github_repo": "legsmechanical/schwung-plank",
       "default_branch": "main",
       "asset_name": "plank-module.tar.gz",
@@ -2384,7 +2396,10 @@
       "author": "legsmechanical",
       "component_type": "audio_fx",
       "subcategory": "distortion-saturation",
-      "tags": ["bass", "vintage-emulation"],
+      "tags": [
+        "bass",
+        "vintage-emulation"
+      ],
       "github_repo": "legsmechanical/schwung-plank",
       "default_branch": "main",
       "asset_name": "plank-amp-module.tar.gz",
@@ -2397,12 +2412,18 @@
       "author": "legsmechanical",
       "component_type": "midi_fx",
       "subcategory": "arpeggiator",
-      "tags": ["chord", "generative"],
+      "tags": [
+        "chord",
+        "generative"
+      ],
       "github_repo": "legsmechanical/schwung-hatchet",
       "default_branch": "main",
       "asset_name": "hatchet-player-module.tar.gz",
       "min_host_version": "1.7.3",
-      "requires_modules": ["hatchet", "hatchet-amp"]
+      "requires_modules": [
+        "hatchet",
+        "hatchet-amp"
+      ]
     },
     {
       "id": "hatchet",
@@ -2411,7 +2432,9 @@
       "author": "legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
-      "tags": ["polyphonic"],
+      "tags": [
+        "polyphonic"
+      ],
       "github_repo": "legsmechanical/schwung-hatchet",
       "default_branch": "main",
       "asset_name": "hatchet-module.tar.gz",
@@ -2424,7 +2447,9 @@
       "author": "legsmechanical",
       "component_type": "audio_fx",
       "subcategory": "distortion-saturation",
-      "tags": ["vintage-emulation"],
+      "tags": [
+        "vintage-emulation"
+      ],
       "github_repo": "legsmechanical/schwung-hatchet",
       "default_branch": "main",
       "asset_name": "hatchet-amp-module.tar.gz",
@@ -2483,7 +2508,9 @@
       "author": "Samir Caus",
       "component_type": "overtake",
       "subcategory": "utility",
-      "tags": ["chord"],
+      "tags": [
+        "chord"
+      ],
       "github_repo": "samircaus/move-anything-snake",
       "default_branch": "main",
       "asset_name": "snake-module.tar.gz",
@@ -2631,7 +2658,10 @@
       "author": "fleshinachair",
       "component_type": "audio_fx",
       "subcategory": "utility",
-      "tags": ["needs-line-in", "vocal"],
+      "tags": [
+        "needs-line-in",
+        "vocal"
+      ],
       "github_repo": "fleshinachair/TinyVoice",
       "default_branch": "main",
       "asset_name": "TinyVoice.tar.gz",
@@ -2644,7 +2674,11 @@
       "author": "Emilie Gillet (port: filliformes)",
       "component_type": "audio_fx",
       "subcategory": "granular-spectral",
-      "tags": ["granular", "lo-fi", "tape"],
+      "tags": [
+        "granular",
+        "lo-fi",
+        "tape"
+      ],
       "github_repo": "filliformes/gresil-move",
       "default_branch": "main",
       "asset_name": "gresil-module.tar.gz",
@@ -2657,7 +2691,10 @@
       "author": "sd88me",
       "component_type": "sound_generator",
       "subcategory": "mono-bass",
-      "tags": ["polyphonic", "vintage-emulation"],
+      "tags": [
+        "polyphonic",
+        "vintage-emulation"
+      ],
       "github_repo": "sd88me/schwung-model72",
       "default_branch": "main",
       "asset_name": "model-72-module.tar.gz",
@@ -2706,7 +2743,10 @@
       "author": "legsmechanical",
       "component_type": "sound_generator",
       "subcategory": "macro-hybrid",
-      "tags": ["polyphonic", "tape"],
+      "tags": [
+        "polyphonic",
+        "tape"
+      ],
       "github_repo": "legsmechanical/schwung-tenebrae",
       "default_branch": "main",
       "asset_name": "tenebrae-module.tar.gz",
@@ -2719,7 +2759,11 @@
       "author": "Filliformes",
       "component_type": "sound_generator",
       "subcategory": "granular",
-      "tags": ["has-remote-ui", "polyphonic", "sample-based"],
+      "tags": [
+        "has-remote-ui",
+        "polyphonic",
+        "sample-based"
+      ],
       "github_repo": "filliformes/concat-move",
       "default_branch": "main",
       "asset_name": "concat-module.tar.gz",
@@ -2732,7 +2776,12 @@
       "author": "bondobd",
       "component_type": "overtake",
       "subcategory": "sequencer",
-      "tags": ["bass", "chord", "generative", "polyphonic"],
+      "tags": [
+        "bass",
+        "chord",
+        "generative",
+        "polyphonic"
+      ],
       "github_repo": "bondobd/schwung-bloom",
       "default_branch": "main",
       "asset_name": "bloom-module.tar.gz",
@@ -2745,7 +2794,11 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "wavetable",
-      "tags": ["has-remote-ui", "lo-fi", "polyphonic"],
+      "tags": [
+        "has-remote-ui",
+        "lo-fi",
+        "polyphonic"
+      ],
       "github_repo": "klaine/amino",
       "default_branch": "main",
       "asset_name": "amino-module.tar.gz",
@@ -2758,7 +2811,11 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "macro-hybrid",
-      "tags": ["has-remote-ui", "polyphonic", "wavetable"],
+      "tags": [
+        "has-remote-ui",
+        "polyphonic",
+        "wavetable"
+      ],
       "github_repo": "klaine/bizar",
       "default_branch": "main",
       "asset_name": "bizar-module.tar.gz",
@@ -2771,7 +2828,10 @@
       "author": "AI & Klaine",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
-      "tags": ["has-remote-ui", "wavetable"],
+      "tags": [
+        "has-remote-ui",
+        "wavetable"
+      ],
       "github_repo": "klaine/crest",
       "default_branch": "main",
       "asset_name": "crest-module.tar.gz",
@@ -2796,7 +2856,9 @@
       "author": "Nipheon",
       "component_type": "audio_fx",
       "subcategory": "utility",
-      "tags": ["chord"],
+      "tags": [
+        "chord"
+      ],
       "github_repo": "Nipheon/schwung-chord-display",
       "default_branch": "main",
       "asset_name": "chord-display-module.tar.gz",
@@ -2809,7 +2871,11 @@
       "author": "James Fish",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
-      "tags": ["chord", "fm", "wavetable"],
+      "tags": [
+        "chord",
+        "fm",
+        "wavetable"
+      ],
       "github_repo": "james-fish/schwung-quark",
       "default_branch": "main",
       "asset_name": "quark-module.tar.gz",
@@ -2839,7 +2905,13 @@
       "author": "moveless",
       "component_type": "overtake",
       "subcategory": "sequencer",
-      "tags": ["chord", "drums", "euclidean", "generative", "polyphonic"],
+      "tags": [
+        "chord",
+        "drums",
+        "euclidean",
+        "generative",
+        "polyphonic"
+      ],
       "github_repo": "eboblin/moveless",
       "default_branch": "main",
       "asset_name": "moveless-module.tar.gz",
@@ -2852,7 +2924,9 @@
       "author": "fleshinachair",
       "component_type": "sound_generator",
       "subcategory": "chiptune-retro",
-      "tags": ["vintage-emulation"],
+      "tags": [
+        "vintage-emulation"
+      ],
       "github_repo": "fleshinachair/TinySID",
       "default_branch": "main",
       "asset_name": "TinySID.tar.gz",
@@ -2865,7 +2939,12 @@
       "author": "fleshinachair",
       "component_type": "sound_generator",
       "subcategory": "wavetable",
-      "tags": ["granular", "has-remote-ui", "polyphonic", "sample-based"],
+      "tags": [
+        "granular",
+        "has-remote-ui",
+        "polyphonic",
+        "sample-based"
+      ],
       "github_repo": "fleshinachair/TinyHouse",
       "default_branch": "main",
       "asset_name": "tinyhouse-module.tar.gz",
@@ -2878,21 +2957,28 @@
       "author": "sd88me",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
-      "tags": ["cpu-heavy", "needs-assets", "vintage-emulation"],
+      "tags": [
+        "cpu-heavy",
+        "needs-assets",
+        "vintage-emulation"
+      ],
       "github_repo": "sd88me/schwung-machinemodule",
       "default_branch": "main",
       "asset_name": "machinemodule-module.tar.gz",
       "min_host_version": "1.7.3",
       "requires": "Your own Machinedrum UW OS 1.63 .syx (required, free from Elektron); optional flash image .bin for factory kits and ROM machines, and your own kit .syx dumps. Upload them on the module's page in Schwung Manager"
     },
-        {
+    {
       "id": "flukedrums",
       "name": "FlukeDrums",
       "description": "A drum machine built on happy accidents: random kits from your sample library. Roll, lock the keepers, reroll the rest, save the kit",
       "author": "aTanguay",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
-      "tags": ["generative", "sample-based"],
+      "tags": [
+        "generative",
+        "sample-based"
+      ],
       "github_repo": "aTanguay/Schwung_FlukeDrums",
       "default_branch": "main",
       "asset_name": "flukedrums-module.tar.gz",
@@ -3044,7 +3130,9 @@
       "author": "filliformes",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
-      "tags": ["polyphonic"],
+      "tags": [
+        "polyphonic"
+      ],
       "github_repo": "filliformes/zikzik-move",
       "default_branch": "master",
       "asset_name": "zikzik-module.tar.gz",
@@ -3057,7 +3145,9 @@
       "author": "Gennaro Palma",
       "component_type": "tool",
       "subcategory": "sequencer",
-      "tags": ["needs-assets"],
+      "tags": [
+        "needs-assets"
+      ],
       "github_repo": "gennaropalma/G.MIDI-player",
       "default_branch": "main",
       "asset_name": "g-midi-player-module.tar.gz",
@@ -3071,7 +3161,11 @@
       "author": "jmattchan",
       "component_type": "tool",
       "subcategory": "sequencer",
-      "tags": ["euclidean", "generative", "polyphonic"],
+      "tags": [
+        "euclidean",
+        "generative",
+        "polyphonic"
+      ],
       "github_repo": "fozziedogg/schwung-seque",
       "default_branch": "main",
       "asset_name": "seque-module.tar.gz",
@@ -3084,7 +3178,10 @@
       "author": "Pascal Dubucq",
       "component_type": "sound_generator",
       "subcategory": "physical-modeling",
-      "tags": ["needs-assets", "polyphonic"],
+      "tags": [
+        "needs-assets",
+        "polyphonic"
+      ],
       "github_repo": "pdubucq/schwung-pianoteq",
       "default_branch": "main",
       "asset_name": "pianoteq-module.tar.gz",
@@ -3122,7 +3219,11 @@
       "author": "episodesfromouterspace",
       "component_type": "overtake",
       "subcategory": "sequencer",
-      "tags": ["drums", "euclidean", "generative"],
+      "tags": [
+        "drums",
+        "euclidean",
+        "generative"
+      ],
       "github_repo": "episodesfromouterspace/efos-terminal",
       "default_branch": "main",
       "asset_name": "efos-module.tar.gz",
@@ -3271,6 +3372,22 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "gematria",
+      "name": "Gematria",
+      "description": "Clocked dub delay: a tempo-locked echo engine with thirteen vintage tape machines, a three-room reverb and a seven-type filter that can sit before the echo or at the end of the chain",
+      "author": "elliotmross-max",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": [
+        "tape",
+        "vintage-emulation"
+      ],
+      "github_repo": "elliotmross-max/gematria",
+      "default_branch": "back-to-working",
+      "asset_name": "gematria-module.tar.gz",
+      "min_host_version": "0.3.0"
     }
   ]
 }
