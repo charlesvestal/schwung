@@ -3271,6 +3271,19 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    }    ,
+    {
+      "id": "gematria",
+      "name": "Gematria",
+      "description": "Clocked dub delay: a tempo-locked echo engine with thirteen vintage tape machines, a three-room reverb and a seven-type filter that can sit before the echo or at the end of the chain",
+      "author": "elliotmross-max",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": ["tape", "vintage-emulation"],
+      "github_repo": "elliotmross-max/gematria",
+      "default_branch": "back-to-working",
+      "asset_name": "gematria-module.tar.gz",
+      "min_host_version": "0.3.0"
     }
   ]
 }
