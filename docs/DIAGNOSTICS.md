@@ -443,6 +443,15 @@ The offset is `offsetof(shadow_control_t, inject_as_hardware)`; compile
 fields, because appending a field moves nothing but reading a stale offset
 writes over whatever is there now.
 
+## Link queue probe: `tools/link-tap/`
+
+Answers whether Move's per-track audio can be read from Move's own memory
+instead of over Link Audio: are the queues there in the public Link library's
+shape, and is each block committed by the time Move's mix is written. A
+separate read-only process (`process_vm_readv`), nothing installed, no arming
+file. Run `tools/link-tap/run_on_move.sh` with a busy Set playing, empty slots
+and Move->Schwung off. **Not yet run on a Move.** See its README.
+
 ## MIDI_OUT loss attribution — the THREE views, not two
 
 Arm with `touch /data/UserData/schwung/log_xmos_sysex_on`; output is
