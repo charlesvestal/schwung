@@ -3271,6 +3271,19 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "jx-move",
+      "name": "JX",
+      "description": "Roland JX-3P emulation modelled on its service-notes circuit and measured on real units: 6-voice DCO polysynth with sync and metal cross-mod, 4-pole filter, dual-BBD stereo chorus, 97 presets including the factory C/D bank",
+      "author": "filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": ["vintage-emulation"],
+      "github_repo": "filliformes/jx-move",
+      "default_branch": "master",
+      "asset_name": "jx-move-module.tar.gz",
+      "min_host_version": "1.0.0"
     }
   ]
 }
