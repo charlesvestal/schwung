@@ -3271,6 +3271,21 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "analogbeast",
+      "name": "analogBEAST MOVE",
+      "description": "Six-voice virtual analog synth with 32 factory presets, dual oscillators, sub oscillator, wavefolder and a dedicated browser editor on port 7701.",
+      "author": "dzwerg",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": [
+        "has-remote-ui"
+      ],
+      "github_repo": "dzwerg/analogbeast-schwung",
+      "default_branch": "main",
+      "asset_name": "analogbeast-module.tar.gz",
+      "min_host_version": "1.12.0"
     }
   ]
 }
