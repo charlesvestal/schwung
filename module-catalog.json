@@ -3275,7 +3275,7 @@
     {
       "id": "jx-move",
       "name": "JX",
-      "description": "Roland JX-3P emulation modelled on its service-notes circuit and measured on real units: 6-voice DCO polysynth with sync and metal cross-mod, 4-pole filter, dual-BBD stereo chorus, 97 presets including the factory C/D bank",
+      "description": "Roland JX-3P emulation modelled on its service-notes circuit and measured on real units: 6-voice DCO polysynth with sync and metal cross-mod, 4-pole filter, dual-BBD stereo chorus, 65 presets including the original A1-B16 bank",
       "author": "filliformes",
       "component_type": "sound_generator",
       "subcategory": "polysynth",
