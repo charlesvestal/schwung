@@ -4,13 +4,13 @@
     "name": "Schwung",
     "github_repo": "charlesvestal/schwung",
     "asset_name": "schwung.tar.gz",
-    "latest_version": "1.7.3",
-    "download_url": "https://github.com/charlesvestal/schwung/releases/download/v1.7.3/schwung.tar.gz",
+    "latest_version": "1.12.0",
+    "download_url": "https://github.com/charlesvestal/schwung/releases/download/v1.12.0/schwung.tar.gz",
     "min_host_version": "0.1.0",
     "channels": {
       "stable": {
-        "version": "1.7.3",
-        "download_url": "https://github.com/charlesvestal/schwung/releases/download/v1.7.3/schwung.tar.gz"
+        "version": "1.12.0",
+        "download_url": "https://github.com/charlesvestal/schwung/releases/download/v1.12.0/schwung.tar.gz"
       }
     }
   },
@@ -253,8 +253,24 @@
       "github_repo": "charlesvestal/schwung-dx7",
       "default_branch": "main",
       "asset_name": "dexed-module.tar.gz",
-      "min_host_version": "0.3.0",
+      "min_host_version": "1.6.2",
       "requires": "Optional additional .syx patch banks (place in module's banks/ folder)"
+    },
+    {
+      "id": "frodhes",
+      "name": "Frodhes",
+      "description": "Physical-model electric piano, vibraphone and marimba with drive, filter, compressor, chorus, phaser, delay and reverb, an arpeggiator and its own full-screen pages",
+      "author": "leo Mirabal",
+      "component_type": "sound_generator",
+      "subcategory": "physical-modeling",
+      "tags": [
+        "polyphonic",
+        "vintage-emulation"
+      ],
+      "github_repo": "leonardoMirabal/frodhes",
+      "default_branch": "main",
+      "asset_name": "frodhes-module.tar.gz",
+      "min_host_version": "1.8.2"
     },
     {
       "id": "sf2",
@@ -372,7 +388,7 @@
       "default_branch": "main",
       "asset_name": "midiverb-module.tar.gz",
       "min_host_version": "0.3.0",
-      "requires": "Optional: original Midiverb / Midifex / Midiverb II ROM dumps for cycle-accurate emulation"
+      "requires": "Your own Midiverb / Midifex / Midiverb II program ROM dumps (midiverb.rom, midifex.rom, midiverb2.rom); a unit without its ROM passes audio through"
     },
     {
       "id": "tapescam",
@@ -417,6 +433,18 @@
       "default_branch": "main",
       "asset_name": "mverb-module.tar.gz",
       "min_host_version": "0.3.0"
+    },
+    {
+      "id": "orbit-rooms",
+      "name": "Orbit Rooms",
+      "description": "Stereo spatial effect with moving paths, fixed placement, Doppler, and algorithmic room reverb",
+      "author": "Andre Louis (OnjMusic)",
+      "component_type": "audio_fx",
+      "subcategory": "reverb",
+      "github_repo": "OnjLouis/orbit-rooms",
+      "default_branch": "main",
+      "asset_name": "orbit-rooms-module.tar.gz",
+      "min_host_version": "1.9.2"
     },
     {
       "id": "tapedelay",
