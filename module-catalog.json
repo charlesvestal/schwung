@@ -3271,6 +3271,21 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "atled-move",
+      "name": "Atled",
+      "description": "Circuit model of the Korg Delta DL-50 (1979): paraphonic strings and synth sections, divide-down oscillators, 4-stage OTA filter with low-pass and band-pass, BBD string ensemble, 44 presets",
+      "author": "Filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/atled-move",
+      "default_branch": "master",
+      "asset_name": "atled-move-module.tar.gz",
+      "min_host_version": "1.9.0"
     }
   ]
 }
