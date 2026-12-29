@@ -878,14 +878,14 @@
     {
       "id": "move-it-cat",
       "name": "Move it, Cat!",
-      "description": "Synthwave, retrowave, darkwave & vaporwave drum machine: 16 kits tuned by AnomalyCat, per-pad tape & lo-fi, tom pitch, gated room, bus glue, reverse swell.",
+      "description": "Synthwave, retrowave, darkwave & vaporwave drum machine: 21 kits tuned by AnomalyCat (incl. 5 modern MN kits), hard-hitting kicks, per-pad tape & lo-fi, tom pitch, gated room, bus glue, reverse swell, cat-knob screens and a cat-themed Remote UI.",
       "author": "AnomalyCat",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
       "tags": [],
       "github_repo": "Justananomaly/move-it-cat",
       "default_branch": "main",
-      "asset_name": "move-it-cat-v1.3.tar.gz",
+      "asset_name": "move-it-cat-v1.4.tar.gz",
       "min_host_version": "1.10.0"
     },
     {
@@ -1332,7 +1332,7 @@
     {
       "id": "play-it-cat",
       "name": "Play it, Cat!",
-      "description": "Transport-synced synthwave pattern player: 24 grooves, Energy knob, 12 fills, drops. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits.",
+      "description": "Transport-synced synthwave pattern player: 32 grooves, Energy knob, 20 fills, drops, pattern Rate and Offbeat Hats. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits.",
       "author": "AnomalyCat",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
@@ -1341,7 +1341,7 @@
       ],
       "github_repo": "Justananomaly/play-it-cat",
       "default_branch": "main",
-      "asset_name": "play-it-cat-v1.3.tar.gz",
+      "asset_name": "play-it-cat-v1.4.tar.gz",
       "min_host_version": "1.10.0"
     },
     {
@@ -1691,6 +1691,18 @@
       "default_branch": "main",
       "asset_name": "movy-module.tar.gz",
       "min_host_version": "1.6.0"
+    },
+    {
+      "id": "movy-xd",
+      "name": "Movy XD",
+      "description": "16-track groovebox for Schwung modules with parameter locks: hold a step, turn a knob, and that step gets its own value. A fork of Movy that adds audio tracks, track types, chord pads, macros, saved sounds and stems. Installs beside Movy and copies its Sets. Runs as its own session: Move's software closes, and comes back when you quit.",
+      "author": "reuteste (fork of Movy by megadake)",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "github_repo": "reuteste/schwung-movy-xd",
+      "default_branch": "main",
+      "asset_name": "movy-xd-module.tar.gz",
+      "min_host_version": "1.12.0"
     },
     {
       "id": "magneto",
@@ -3207,6 +3219,19 @@
       "min_host_version": "1.7.3"
     },
     {
+      "id": "gematria",
+      "name": "Gematria",
+      "description": "Clocked dub delay: a tempo-locked echo engine with thirteen vintage tape machines, a three-room reverb and a seven-type filter that can sit before the echo or at the end of the chain",
+      "author": "elliotmross-max",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": ["tape", "vintage-emulation"],
+      "github_repo": "elliotmross-max/gematria",
+      "default_branch": "back-to-working",
+      "asset_name": "gematria-module.tar.gz",
+      "min_host_version": "1.11.0"
+    },
+    {
       "id": "octaver",
       "name": "Octaver",
       "description": "Analog-style octave down for guitar (monophonic, zero latency), with dry and octave levels",
@@ -3271,6 +3296,34 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "atled-move",
+      "name": "Atled",
+      "description": "Circuit model of the Korg Delta DL-50 (1979): paraphonic strings and synth sections, divide-down oscillators, 4-stage OTA filter with low-pass and band-pass, BBD string ensemble, 44 presets",
+      "author": "Filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "polysynth",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/atled-move",
+      "default_branch": "master",
+      "asset_name": "atled-move-module.tar.gz",
+      "min_host_version": "1.9.0"
+    },
+    {
+      "id": "bitlock-standalone",
+      "name": "Bitlock Standalone",
+      "description": "Elektron-style step sequencer for Bitwig Studio 6.2 over USB-C. Hold a step and turn a knob to lock any device, plug-in or mixer parameter for that step. With trig conditions, chords, arpeggiator, clips, browser and mixer. Runs as its own session: Move's software closes, and comes back when you quit.",
+      "author": "reuteste",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "github_repo": "reuteste/schwung-bitlock",
+      "default_branch": "main",
+      "asset_name": "bitlock-standalone-module.tar.gz",
+      "min_host_version": "1.12.0",
+      "requires": "Bitwig Studio 6.2 and the Bitlock extension of the same version: https://github.com/reuteste/schwung-bitlock/releases/latest/download/Bitlock.bwextension"
     },
     {
       "id": "jx-move",

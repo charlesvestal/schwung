@@ -357,7 +357,7 @@ void shadow_chain_dispatch_midi_to_slots(const uint8_t *pkt, int log_on, int *mi
              * DSP for its list LENGTHS — which is also cheaper than what it
              * replaces, and matters because this runs in the SPI callback. */
             if (shadow_slot_has_loaded_component(pv2, host_chain_slots[i].instance)) {
-                host_chain_slots[i].active = 1;
+                shadow_slot_activate(&host_chain_slots[i]);
                 if (host_ui_state_update_slot)
                     host_ui_state_update_slot(i);
             }
@@ -1118,7 +1118,7 @@ void shadow_dispatch_direct_external_midi(void)
                         if (len < (int)sizeof(buf)) buf[len] = '\0';
                         else buf[sizeof(buf) - 1] = '\0';
                         if (buf[0] != '\0') {
-                            host_chain_slots[s].active = 1;
+                            shadow_slot_activate(&host_chain_slots[s]);
                             if (host_ui_state_update_slot)
                                 host_ui_state_update_slot(s);
                         }
@@ -1249,7 +1249,7 @@ void shadow_dispatch_cable2_channeled_slots(void)
                         if (len < (int)sizeof(buf)) buf[len] = '\0';
                         else buf[sizeof(buf) - 1] = '\0';
                         if (buf[0] != '\0') {
-                            host_chain_slots[s].active = 1;
+                            shadow_slot_activate(&host_chain_slots[s]);
                             if (host_ui_state_update_slot)
                                 host_ui_state_update_slot(s);
                         }

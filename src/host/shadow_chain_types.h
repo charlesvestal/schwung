@@ -78,4 +78,23 @@ typedef struct shadow_chain_slot_t {
     slot_fade_t fade;                /* fade envelope for seamless transitions */
 } shadow_chain_slot_t;
 
+/*
+ * THE ONLY WAY TO TURN A SLOT ON. `active` and the fade are one state: an
+ * active slot is mixed through its fade envelope, and the envelope starts at
+ * 0 with a target of 0. Setting `active` alone leaves a slot that renders and
+ * is multiplied by zero for good -- and under Move->Schwung it takes Move's
+ * own track down with it, because that track goes through the slot.
+ */
+static inline void shadow_slot_activate(shadow_chain_slot_t *s) {
+    s->active = 1;
+    s->fade.target = 1.0f;
+}
+
+/* Turn an EMPTIED slot off, so Move's track takes the passthrough again. */
+static inline void shadow_slot_deactivate(shadow_chain_slot_t *s) {
+    s->active = 0;
+    s->patch_index = -1;
+    s->fade.target = 0.0f;
+}
+
 #endif /* SHADOW_CHAIN_TYPES_H */
