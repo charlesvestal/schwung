@@ -3271,6 +3271,19 @@
       "default_branch": "main",
       "asset_name": "moonbow-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "bitlock",
+      "name": "Bitlock",
+      "description": "Elektron-style step sequencer for Bitwig Studio 6.2 over USB-C. Hold a step and turn a knob to lock any device, plug-in or mixer parameter for that step. With trig conditions, chords, arpeggiator, clips, browser and mixer.",
+      "author": "reuteste",
+      "component_type": "overtake",
+      "subcategory": "controller",
+      "github_repo": "reuteste/schwung-bitlock",
+      "default_branch": "main",
+      "asset_name": "bitlock-module.tar.gz",
+      "min_host_version": "1.12.0",
+      "requires": "Bitwig Studio 6.2 and the Bitlock extension of the same version: https://github.com/reuteste/schwung-bitlock/releases/latest/download/Bitlock.bwextension"
     }
   ]
 }
