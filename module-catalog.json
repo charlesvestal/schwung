@@ -1693,6 +1693,18 @@
       "min_host_version": "1.6.0"
     },
     {
+      "id": "movy-xd",
+      "name": "Movy XD",
+      "description": "16-track groovebox for Schwung modules with parameter locks: hold a step, turn a knob, and that step gets its own value. A fork of Movy that adds audio tracks, track types, chord pads, macros, saved sounds and stems. Installs beside Movy and copies its Sets. Runs as its own session: Move's software closes, and comes back when you quit.",
+      "author": "reuteste (fork of Movy by megadake)",
+      "component_type": "tool",
+      "subcategory": "sequencer",
+      "github_repo": "reuteste/schwung-movy-xd",
+      "default_branch": "main",
+      "asset_name": "movy-xd-module.tar.gz",
+      "min_host_version": "1.12.0"
+    },
+    {
       "id": "magneto",
       "name": "Magneto",
       "description": "Stereo cassette/tape looper + recorder: two 30 s tape sides, overdub, 9 tape models, varspeed/reverse/scrub/scan/stutter, tempo-synced loops, WAV load/export",
