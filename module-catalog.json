@@ -878,14 +878,14 @@
     {
       "id": "move-it-cat",
       "name": "Move it, Cat!",
-      "description": "Synthwave, retrowave, darkwave & vaporwave drum machine: 16 kits tuned by AnomalyCat, per-pad tape & lo-fi, tom pitch, gated room, bus glue, reverse swell.",
+      "description": "Synthwave, retrowave, darkwave & vaporwave drum machine: 21 kits tuned by AnomalyCat (incl. 5 modern MN kits), hard-hitting kicks, per-pad tape & lo-fi, tom pitch, gated room, bus glue, reverse swell, cat-knob screens and a cat-themed Remote UI.",
       "author": "AnomalyCat",
       "component_type": "sound_generator",
       "subcategory": "drum-machine",
       "tags": [],
       "github_repo": "Justananomaly/move-it-cat",
       "default_branch": "main",
-      "asset_name": "move-it-cat-v1.3.tar.gz",
+      "asset_name": "move-it-cat-v1.4.tar.gz",
       "min_host_version": "1.10.0"
     },
     {
@@ -1332,7 +1332,7 @@
     {
       "id": "play-it-cat",
       "name": "Play it, Cat!",
-      "description": "Transport-synced synthwave pattern player: 24 grooves, Energy knob, 12 fills, drops. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits.",
+      "description": "Transport-synced synthwave pattern player: 32 grooves, Energy knob, 20 fills, drops, pattern Rate and Offbeat Hats. Follows Move's tempo; drives Move it, Cat! or Move's own drum kits.",
       "author": "AnomalyCat",
       "component_type": "midi_fx",
       "subcategory": "sequencer",
@@ -1341,7 +1341,7 @@
       ],
       "github_repo": "Justananomaly/play-it-cat",
       "default_branch": "main",
-      "asset_name": "play-it-cat-v1.3.tar.gz",
+      "asset_name": "play-it-cat-v1.4.tar.gz",
       "min_host_version": "1.10.0"
     },
     {
