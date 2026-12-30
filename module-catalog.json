@@ -3337,6 +3337,18 @@
       "default_branch": "master",
       "asset_name": "jx-move-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "pad-screensaver",
+      "name": "Pad Screensaver",
+      "description": "Ten light animations on Move's own 32 pads (plasma, fire, matrix rain, Game of Life and more), no extra hardware needed. Runs only while the module's screen is open; it does not start by itself when idle. MIDI passes through untouched",
+      "author": "Hiro Ikezawa",
+      "component_type": "midi_fx",
+      "subcategory": "routing-utility",
+      "github_repo": "hiroikezawa/schwung-pad-screensaver",
+      "default_branch": "master",
+      "asset_name": "pad-screensaver-module.tar.gz",
+      "min_host_version": "1.3.3"
     }
   ]
 }
