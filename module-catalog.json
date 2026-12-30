@@ -3337,6 +3337,19 @@
       "default_branch": "master",
       "asset_name": "jx-move-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "freakytweaker",
+      "name": "Freaky Tweaker",
+      "description": "Performance multi-FX for jams: up to 4 FX rows per patch morphed by one FX Amount knob, 32 patches on the pads, a patch sequencer with parameter locks, sound generators, a sampler and a tempo-synced looper. Works on Move's own sound and on Line In.",
+      "author": "Yebisu303",
+      "component_type": "overtake",
+      "subcategory": "performance-fx",
+      "tags": ["euclidean", "lo-fi", "tape"],
+      "github_repo": "yebisu303/schwung-freaky-tweaker",
+      "default_branch": "main",
+      "asset_name": "freaky-tweaker-fx-module.tar.gz",
+      "min_host_version": "1.10.0"
     }
   ]
 }
