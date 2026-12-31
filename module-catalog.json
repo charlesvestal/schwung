@@ -3362,6 +3362,103 @@
       "default_branch": "master",
       "asset_name": "pad-screensaver-module.tar.gz",
       "min_host_version": "1.3.3"
+    },
+    {
+      "id": "freakytweaker",
+      "name": "Freaky Tweaker",
+      "description": "Performance multi-FX for jams: up to 4 FX rows per patch morphed by one FX Amount knob, 32 patches on the pads, a patch sequencer with parameter locks, sound generators, a sampler and a tempo-synced looper. Works on Move's own sound and on Line In.",
+      "author": "Yebisu303",
+      "component_type": "overtake",
+      "subcategory": "performance-fx",
+      "tags": [
+        "euclidean",
+        "lo-fi",
+        "tape"
+      ],
+      "github_repo": "yebisu303/schwung-freaky-tweaker",
+      "default_branch": "main",
+      "asset_name": "freaky-tweaker-fx-module.tar.gz",
+      "min_host_version": "1.10.0"
+    },
+    {
+      "id": "ikarem",
+      "name": "Ikarem",
+      "description": "Stereo bucket-brigade delay: a circuit model of an 8-chip analog pedal, measured on a real unit. 80 to 1200 ms, darker as it gets longer, compander and limiter in the feedback loop, parallel / ping-pong / series paths, note divisions per side, self-oscillation, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/ikarem-move",
+      "default_branch": "main",
+      "asset_name": "ikarem-module.tar.gz",
+      "min_host_version": "1.9.0"
+    },
+    {
+      "id": "interim",
+      "name": "Interim",
+      "description": "Bucket-brigade reverb: a circuit model of an analog pedal with three delay lines feeding each other. 12 to 160 ms per line, tone inside the loop, clock modulation, a decay that can sing with a limiter to hold it, mono or stereo, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "reverb",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/interim-move",
+      "default_branch": "main",
+      "asset_name": "interim-module.tar.gz",
+      "min_host_version": "1.12.0"
+    },
+    {
+      "id": "mello",
+      "name": "Mello",
+      "description": "Dual-bank tape instrument in the spirit of the Mellotron: layer and crossfade two folders of WAVs, with tape and preamp models, wow, flutter and dropouts, rotary speaker, seven distortions, Frippertronics tape delay, reverb and 22 envelope presets",
+      "author": "filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "sampler-rompler",
+      "tags": [
+        "needs-assets",
+        "polyphonic",
+        "tape",
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/mello-move",
+      "default_branch": "main",
+      "asset_name": "mello-module.tar.gz",
+      "min_host_version": "1.0.0",
+      "requires": "WAV sample banks, one folder per bank with one file per note (place in module's instruments/ folder); the README names the Mellotron sets it was made for"
+    },
+    {
+      "id": "genloss",
+      "name": "GenLoss",
+      "description": "Cassette wear and pump: tape age from 0 to 60 years, wow, flutter, hiss from almost nothing to a lot, crackle and dropouts, with a pumping compressor and a last LP-BP-HP filter. Boost, overdrive or Mello's tape, from mono to wide, 13 presets, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "distortion-saturation",
+      "tags": [
+        "lo-fi",
+        "tape"
+      ],
+      "github_repo": "filliformes/genloss-move",
+      "default_branch": "main",
+      "asset_name": "genloss-module.tar.gz",
+      "min_host_version": "1.9.0"
+    },
+    {
+      "id": "forgie",
+      "name": "Forgie",
+      "description": "Small, direct 8-voice drum synth: six pages of eight knobs, no menus. Two kits on two pad rows with morph, 65 kits and 32 user slots, 24 ready-made sounds, 8 drive types from warm to bit crushing, randomizers, reverb and ping-pong delay",
+      "author": "filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "drum-machine",
+      "tags": [
+        "fm"
+      ],
+      "github_repo": "filliformes/forgie-move",
+      "default_branch": "master",
+      "asset_name": "forgie-module.tar.gz",
+      "min_host_version": "1.3.0"
     }
   ]
 }
