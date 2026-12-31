@@ -3337,6 +3337,20 @@
       "default_branch": "master",
       "asset_name": "jx-move-module.tar.gz",
       "min_host_version": "1.0.0"
+    },
+    {
+      "id": "mello",
+      "name": "Mello",
+      "description": "Dual-bank tape instrument in the spirit of the Mellotron: layer and crossfade two folders of WAVs, with tape and preamp models, wow, flutter and dropouts, rotary speaker, seven distortions, Frippertronics tape delay, reverb and 22 envelope presets",
+      "author": "filliformes",
+      "component_type": "sound_generator",
+      "subcategory": "sampler-rompler",
+      "tags": ["needs-assets", "polyphonic", "tape", "vintage-emulation"],
+      "github_repo": "filliformes/mello-move",
+      "default_branch": "main",
+      "asset_name": "mello-module.tar.gz",
+      "min_host_version": "1.0.0",
+      "requires": "WAV sample banks, one folder per bank with one file per note (place in module's instruments/ folder); the README names the Mellotron sets it was made for"
     }
   ]
 }
