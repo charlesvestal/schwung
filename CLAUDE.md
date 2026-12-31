@@ -2217,6 +2217,7 @@ inline is how this file got to 151 KB.
 - `docs/LOGGING.md` — Unified logging
 - `docs/SPI_PROTOCOL.md` — Full SPI reference
 - `docs/REALTIME_SAFETY.md` — RT rules and JACK glitch root causes
+- `docs/USB_C.md` — **What the USB-C port presents**: two devices, the Linux Ethernet gadget (ours to change) and the XMOS audio/MIDI (closed). SSH and schwung-manager work over a plain cable at **`172.16.254.1`**, no Wi-Fi. No ALSA in the kernel, and the XMOS shows **zero interfaces to a full-speed host**.
 - `docs/SYSEX.md` — **SysEx, both directions**, and they fail for unrelated reasons. Test rig is a Mac on USB-C (Standalone Port = cable 2, no external gear). **A chain slot is WRITE-ONLY for SysEx** — an editor built as one waits forever. **The inbound ceiling is the sender's BURST RATE, not the message size**: 400/512/632 B all truncate at 381 B, yet two 316 B messages 100 ms apart both arrive whole.
 - `docs/MOVE_UI_MAP.md` (**not on `main`** — branch `docs/move-ui-map`, unmerged; the facts below are its summary) — **Move's own UI, measured by driving it** on firmware
   **2.1.0**: the known-state reset, how to tell which pad mode you are in (three

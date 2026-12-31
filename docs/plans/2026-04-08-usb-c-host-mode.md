@@ -1,5 +1,7 @@
 # USB-C Host Mode on Ableton Move
 
+For how the port normally works, see `docs/USB_C.md`.
+
 ## Overview
 
 The Move's USB-C port uses a DWC2 OTG controller (`fe980000.usb`) that normally runs in gadget mode, presenting USB ethernet (`usb0` / NCM) to the connected computer. It can be switched to host mode to connect USB devices — but the port does **not supply VBUS power**, so a **powered USB-C hub** is required.
@@ -98,11 +100,11 @@ The `dwc_otg` driver is built into the kernel and may not release the memory reg
 
 - **USB mass storage** (flash drives, SSDs, HDDs) — drivers built-in
 - **USB HID** (keyboards, controllers) — `usbhid` built-in
-- **USB MIDI** — devices show up via standard USB MIDI class
 
 ## What doesn't work
 
 - **USB audio interfaces** — no `snd-usb-audio` kernel module, no ALSA subsystem
+- **USB MIDI devices** — a device may enumerate, but the MIDI class driver is part of `snd-usb-audio`, so nothing on Move can use it
 - **Bus-powered devices** — USB-C port has no VBUS output; devices must be self-powered or powered through the hub
 
 ## Notes
