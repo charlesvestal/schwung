@@ -3379,6 +3379,21 @@
       "default_branch": "main",
       "asset_name": "freaky-tweaker-fx-module.tar.gz",
       "min_host_version": "1.10.0"
+    },
+    {
+      "id": "ikarem",
+      "name": "Ikarem",
+      "description": "Stereo bucket-brigade delay: a circuit model of an 8-chip analog pedal, measured on a real unit. 80 to 1200 ms, darker as it gets longer, compander and limiter in the feedback loop, parallel / ping-pong / series paths, note divisions per side, self-oscillation, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "delay-echo",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/ikarem-move",
+      "default_branch": "main",
+      "asset_name": "ikarem-module.tar.gz",
+      "min_host_version": "1.9.0"
     }
   ]
 }
