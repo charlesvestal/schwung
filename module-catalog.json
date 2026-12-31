@@ -3428,6 +3428,22 @@
       "asset_name": "mello-module.tar.gz",
       "min_host_version": "1.0.0",
       "requires": "WAV sample banks, one folder per bank with one file per note (place in module's instruments/ folder); the README names the Mellotron sets it was made for"
+    },
+    {
+      "id": "genloss",
+      "name": "GenLoss",
+      "description": "Cassette wear and pump: tape age from 0 to 60 years, wow, flutter, hiss from almost nothing to a lot, crackle and dropouts, with a pumping compressor and a last LP-BP-HP filter. Boost, overdrive or Mello's tape, from mono to wide, 13 presets, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "distortion-saturation",
+      "tags": [
+        "lo-fi",
+        "tape"
+      ],
+      "github_repo": "filliformes/genloss-move",
+      "default_branch": "main",
+      "asset_name": "genloss-module.tar.gz",
+      "min_host_version": "1.9.0"
     }
   ]
 }
