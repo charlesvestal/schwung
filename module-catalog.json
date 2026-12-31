@@ -3394,6 +3394,21 @@
       "default_branch": "main",
       "asset_name": "ikarem-module.tar.gz",
       "min_host_version": "1.9.0"
+    },
+    {
+      "id": "interim",
+      "name": "Interim",
+      "description": "Bucket-brigade reverb: a circuit model of an analog pedal with three delay lines feeding each other. 12 to 160 ms per line, tone inside the loop, clock modulation, a decay that can sing with a limiter to hold it, mono or stereo, randomize",
+      "author": "filliformes",
+      "component_type": "audio_fx",
+      "subcategory": "reverb",
+      "tags": [
+        "vintage-emulation"
+      ],
+      "github_repo": "filliformes/interim-move",
+      "default_branch": "main",
+      "asset_name": "interim-module.tar.gz",
+      "min_host_version": "1.12.0"
     }
   ]
 }
