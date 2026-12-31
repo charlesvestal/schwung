@@ -3268,6 +3268,19 @@
       "min_host_version": "1.10.0"
     },
     {
+      "id": "line-in-mixer",
+      "name": "Line In Mixer",
+      "description": "Bring external audio (line in or USB-C) into a track without using its sound generator slot: the synth stays and the input is added on top, with level, gain, filters and pan. Never uses the built-in mic",
+      "author": "Hiro Ikezawa",
+      "component_type": "audio_fx",
+      "subcategory": "utility",
+      "tags": ["needs-line-in"],
+      "github_repo": "hiroikezawa/schwung-line-in-mixer",
+      "default_branch": "main",
+      "asset_name": "line-in-mixer-module.tar.gz",
+      "min_host_version": "1.7.3"
+    },
+    {
       "id": "tinyvisuals",
       "name": "TinyVisuals",
       "description": "Turns the Move into a VJ: visuals on a TV (Chromecast) or in any browser that follow the beat, the kick and the drops of whatever the Move plays. 24 scenes and 239 MilkDrop presets, pads to paint with, a Virtual VJ that runs the show, and a phone remote. Contains flashing images.",
