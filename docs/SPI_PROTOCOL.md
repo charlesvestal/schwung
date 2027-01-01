@@ -91,7 +91,7 @@ typedef struct __attribute__((packed)) {
 
 Injecting 4-byte packets into MIDI_IN with 4-byte stride causes misalignment — the second event lands in the timestamp field of the first slot. This causes SIGABRT from Move's ProcessEventsStepper.
 
-**Correct injection:** Write 8-byte events with 8-byte stride. Set timestamp bytes to monotonically increasing values (scan existing events for max timestamp, inject at max+1).
+**Correct injection:** Write 8-byte events with 8-byte stride, and never let a timestamp be earlier than the one before it: Move treats equal times as one group and aborts on a step back (`ASSERT '!maybeNewTime || maybeNewTime > moTime'`, `ProcessEventsStepper.hpp:200`, exit code 134). An untimed (zero) event behind a timed one is such a step. In the shim, `shadow_midi_in_order_times()` repairs this once, after the last writer of MIDI_IN.
 
 Empty event detection: `(word & 0xFF) == 0` (low byte zero).
 

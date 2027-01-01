@@ -1542,6 +1542,7 @@ volatile int shim_step_nopress_skip = 0;
 volatile int shim_step_tap_queued = 0;
 volatile int shim_step_tap_emitted = 0;
 volatile int shim_step_tap_noroom = 0;
+volatile int shim_midi_in_retimed = 0;
 volatile int shim_step_hold_ms_last = -1;
 char shim_step_plock_key[64] = {0};
 void shim_step_note_plock_key(const char *key)
@@ -11171,6 +11172,11 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
             }
         }
     }
+
+    /* AFTER every writer above: their events carry no time, and behind a
+     * timed one that is a step back, on which Move aborts. */
+    if (global_mmap_addr)
+        shim_midi_in_retimed += shadow_midi_in_order_times(global_mmap_addr + MIDI_IN_OFFSET);
 
     /* End post-ioctl MIDI scan diagnostic (added 2026-05-15) */
     TIME_SECTION_END(spi_post_midi_scan_sum, spi_post_midi_scan_max);

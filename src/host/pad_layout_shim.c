@@ -83,6 +83,7 @@ static const uint8_t *map_now(const shadow_control_t *c, uint8_t map[PAD_LAYOUT_
 void pad_layout_scan_raw(const uint8_t *in, int bytes)
 {
     for (int i = 0; i + 8 <= bytes; i += 8) {
+        if (!(in[i] | in[i + 1] | in[i + 2] | in[i + 3])) break;   /* old bytes follow */
         if (in[i] != 0x09 && in[i] != 0x08) continue;
         const int p = pad_of(in[i + 2]);
         if (p < 0) continue;

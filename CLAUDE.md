@@ -463,6 +463,10 @@ with `hw[j]` by index, so nothing may move while they run. Zero a slot after it
 and the bug is back; `tests/host/test_midi_in_compact_call_site.sh` fails on
 exactly that.
 
+`shadow_midi_in_order_times()` runs after the writers that follow it. Schwung's
+own events have a zero timestamp, and behind a timed event that is a step back
+in time, on which Move ABORTS. Put a new MIDI_IN writer above that call.
+
 Compaction is safe because events already shift between slots across frames —
 which is why the dedup rings key on content + timestamp rather than position.
 The old "never compact MIDI_IN (SIGABRT)" note came from the RTP-MIDI WIP
