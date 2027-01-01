@@ -47,6 +47,17 @@ if [ -n "${compact_line:-}" ]; then
     fi
 fi
 
+# Schwung's own events have no time. Behind a timed event that is a step back,
+# on which Move aborts, so the repair must follow the last of their writers.
+order_line=$(grep -nE '^[^*/]*shadow_midi_in_order_times\(' "$SHIM" | head -1 | cut -d: -f1)
+[ -n "$order_line" ] || fail "shim never calls shadow_midi_in_order_times — an untimed event aborts Move"
+last_untimed=$(grep -nE '^\s*memset\(&src\[j \+ 4\], 0, 4\);' "$SHIM" | tail -1 | cut -d: -f1)
+rewrite_line=$(grep -nE '^[^*/]*pad_layout_rewrite_in\(' "$SHIM" | head -1 | cut -d: -f1)
+for w in "$last_untimed" "$rewrite_line"; do
+    [ -n "$w" ] || { fail "a writer of untimed events has moved"; continue; }
+    [ "$w" -lt "${order_line:-0}" ] || fail "MIDI_IN is written at line $w, after its times were put in order"
+done
+
 # The 8-byte-stride MIDI_IN walks must stop at 248, not at MIDI_BUFFER_SIZE
 # (256) — the extra iteration reads, and in the filter loop WROTE, the RX
 # display-status word that sits immediately behind MIDI_IN.

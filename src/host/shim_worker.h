@@ -110,6 +110,7 @@ extern volatile int shim_step_nopress_skip;  /* release with no press on record 
 extern volatile int shim_step_tap_queued;    /* release inside STEP_TAP_MS */
 extern volatile int shim_step_tap_emitted;   /* packets actually written */
 extern volatile int shim_step_tap_noroom;    /* MIDI_IN full, deferred */
+extern volatile int shim_midi_in_retimed;    /* events that would have run back in time */
 extern volatile int shim_step_hold_ms_last;  /* the last release's held time */
 extern char shim_step_plock_key[64];         /* the key that last spent a press */
 

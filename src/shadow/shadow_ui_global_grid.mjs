@@ -116,6 +116,7 @@ export const GLOBAL_ENUM_VALUES = {
     metronome_mode: [0, 1, 2],
     save_stems: [0, 1, 2],
     speaker_eq: [0, 1, 2],
+    pad_layout: [0, 1, 2, 3, 4, 5],
 };
 
 /* ------------------------------------------------------------ accessor routing
@@ -160,6 +161,10 @@ export const GLOBAL_ENUM_VALUES = {
  *   recall_quantize        | (js) recallQuantizeValue| setRecallQuantize        | -       | -                      | -
  *   scene_shift_vol        | (js) sceneShiftVol      | setSceneShiftVol         | -       | -                      | -
  *   scene_pc_channel       | (js) scenePcChannel     | setScenePcChannel        | -       | -                      | -
+ *   pad_layout             | (js) padLayout.id       | setPadLayout             | -       | -                      | -
+ *   pad_both_hands         | (js) padLayout.both     | setPadLayout             | -       | -                      | -
+ *   pad_mirror             | (js) padLayout.mirror   | setPadLayout             | -       | -                      | -
+ *   edit_pads              | (write-only trigger)    | runAction("edit_pads")    | -       | -                      | -
  *   save_stems             | (js) saveStemsValue     | setSaveStems             | -       | -                      | -
  *   speaker_eq             | (js) speakerEqMode      | setSpeakerEq             | -       | -                      | -
  *   analytics_enabled      | host_get_analytics_enabled | host_set_analytics_enabled | -  | -                      | -
@@ -249,6 +254,12 @@ export const GLOBAL_ROUTING = {
     follow_focus:           { read: "js.externalSurfaceFollow", write: "js.setExternalSurfaceFollow", persist: "own", cache: "externalSurfaceFollow", modal: null },
     surface_nav:            { read: "js.surfaceNavIndex",       write: "js.setSurfaceNav",           persist: "own", cache: "externalSurfaceNav",    modal: null },
 
+    /* persist: null -- shadow_pad_layout_set writes features.json, for the same
+     * reason as recall_quantize: its registers live in SHM. */
+    pad_layout:             { read: "pad_layout.get",         write: "pad_layout.set",         persist: null,   cache: null,                     modal: null },
+    pad_both_hands:         { read: "pad_layout.get",         write: "pad_layout.set",         persist: null,   cache: null,                     modal: null },
+    pad_mirror:             { read: "pad_layout.get",         write: "pad_layout.set",         persist: null,   cache: null,                     modal: null },
+
     /*
      * TRIGGERS, whose "backend" is an ACTION.
      *
@@ -263,6 +274,7 @@ export const GLOBAL_ROUTING = {
      * report on a control that is working.
      */
     connect:                { read: "js.stateless",           write: "action.connect",           persist: null,   cache: null,                     modal: null },
+    edit_pads:              { read: "js.stateless",           write: "action.edit_pads",         persist: null,   cache: null,                     modal: null },
     ec4_setup:              { read: "js.stateless",           write: "action.ec4_setup",         persist: null,   cache: null,                     modal: null },
     help:                   { read: "js.stateless",           write: "action.help",              persist: null,   cache: null,                     modal: null },
 };
@@ -621,6 +633,25 @@ export const SHORTCUTS_PARAMS = [
 ];
 
 /*
+ * FINGER DRUMMING on Move's own Drum Racks (src/host/pad_layout.h). A layout
+ * says which sound each pad of the left 4x4 plays; Both Hands gives the right
+ * 4x4, dark on a Drum Rack otherwise, the same sounds, and Mirror turns them
+ * round so that both hands play alike. Mirror and Edit Pads are shown only
+ * where they do something.
+ */
+export const DRUM_PADS_PARAMS = [
+    { key: "pad_layout", name: "Layout", type: "enum",
+      options: ["Move", "MPC", "Families", "Centre", "Two Hands", "Custom"],
+      short_options: ["MOV", "MPC", "FAM", "CTR", "2HD", "CUS"], default: 0 },
+    bool("pad_both_hands", "Both Hands", 0),
+    Object.assign(bool("pad_mirror", "Mirror", 0),
+                  { visible_if: { param: "pad_both_hands", equals: "1" } }),
+    { key: "edit_pads", name: "Edit Pads", type: "enum", options: ["Open", "Open"],
+      short_options: ["OPN", "OPN"], access: "write", default: 0,
+      visible_if: { param: "pad_layout", equals: "5" } },
+];
+
+/*
  * CONTROL SURFACES, a section of their own: the device, whether it follows
  * Move's screen, how its knobs navigate, and the EC4's setup door -- and the
  * place per-set layout mapping will go. They were rows at the foot of System,
@@ -825,6 +856,7 @@ export const GLOBAL_SECTIONS = [
     { id: "accessibility", label: "Screen Reader", params: ACCESSIBILITY_PARAMS },
     { id: "set_pages", label: "Set Pages", params: SET_PAGES_PARAMS },
     { id: "shortcuts", label: "Shortcuts", params: SHORTCUTS_PARAMS },
+    { id: "drum_pads", label: "Drum Pads", params: DRUM_PADS_PARAMS },
     { id: "surfaces", label: "Surfaces", params: SURFACES_PARAMS },
     { id: "system", label: "System", params: SYSTEM_PARAMS },
 ];

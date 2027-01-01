@@ -478,6 +478,8 @@ shadow_clear_scene_flash()
 shadow_set_scene_pairs(flat32, active)  // mirror the 16 pairings + active scene for the PC path
 shadow_scene_pc_channel_set(ch)         // 0 = off, 1..16 (persisted to features.json)
 shadow_scene_shift_vol_set(on)          // Shift+Volume = the fader (persisted)
+shadow_pad_layout_set(id, flags, custom32 | null)  // finger-drumming pads (persisted); flags 1 = Both Hands, 2 = Mirror
+shadow_pad_layout_left(id)              // a built-in layout's left 4x4: 16 sounds, bottom-left first; null for Custom
 host_scene_surface(bits)      // SCENE_SURF_PADS | SCENE_SURF_STEPS: what the Scenes screen takes from Move
 ```
 

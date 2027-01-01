@@ -32,6 +32,7 @@
 
 #include "host/js_display.h"
 #include "host/shadow_constants.h"
+#include "host/pad_layout.h"
 #include "host/ui_midi_out_ring.h"   /* SPSC discipline for /schwung-midi-out */
 #include "host/ui_midi_ring.h"       /* arrival order for /schwung-ui-midi */
 #include "host/shadow_shm_util.h"
@@ -334,6 +335,68 @@ static JSValue js_shadow_scene_pc_channel_set(JSContext *ctx, JSValueConst this_
     snprintf(num, sizeof(num), "%d", v);
     features_json_set("scene_pc_channel", num);
     return JS_UNDEFINED;
+}
+
+/* shadow_pad_layout_set(id, flags, custom32 | null) -> void
+ *
+ * The finger-drumming layout for Move's Drum Racks (pad_layout.h): PAD_LAYOUT_*,
+ * PAD_LAYOUT_F_*, and the Custom layout's 32 pads. Applied by the shim on the
+ * next frame. Persisted here, as recall_quantize is, and only what changed:
+ * the editor calls this on every step of the jog. */
+static JSValue js_shadow_pad_layout_set(JSContext *ctx, JSValueConst this_val,
+                                        int argc, JSValueConst *argv) {
+    (void)this_val;
+    static const char *NAMES[PAD_LAYOUT_COUNT] =
+        { "move", "mpc", "families", "centre", "two_hands", "custom" };
+    if (!shadow_control || argc < 3) return JS_UNDEFINED;
+    int id = 0, flags = 0;
+    if (JS_ToInt32(ctx, &id, argv[0]) || JS_ToInt32(ctx, &flags, argv[1])) return JS_UNDEFINED;
+    if (id < 0 || id >= PAD_LAYOUT_COUNT) id = PAD_LAYOUT_MOVE;
+    flags &= PAD_LAYOUT_F_BOTH_HANDS | PAD_LAYOUT_F_MIRROR;
+
+    if (JS_IsArray(ctx, argv[2])) {
+        char text[PAD_LAYOUT_PADS * 4 + 4] = "\"";
+        int at = 1, changed = 0;
+        for (int p = 0; p < PAD_LAYOUT_PADS; p++) {
+            JSValue e = JS_GetPropertyUint32(ctx, argv[2], (uint32_t)p);
+            int v = PAD_CELL_FOLLOW;
+            if (JS_ToInt32(ctx, &v, e) || v < 0 || v > 255 || !pad_layout_valid_cell((uint8_t)v))
+                v = PAD_CELL_FOLLOW;
+            JS_FreeValue(ctx, e);
+            changed |= shadow_control->pad_layout_custom[p] != (uint8_t)v;
+            shadow_control->pad_layout_custom[p] = (uint8_t)v;
+            at += snprintf(text + at, sizeof(text) - (size_t)at, p ? " %d" : "%d", v);
+        }
+        snprintf(text + at, sizeof(text) - (size_t)at, "\"");
+        if (changed) features_json_set("pad_layout_custom", text);
+    }
+    if (shadow_control->pad_layout_id != id) {
+        char quoted[16];
+        snprintf(quoted, sizeof(quoted), "\"%s\"", NAMES[id]);
+        features_json_set("pad_layout", quoted);
+    }
+    const int was = shadow_control->pad_layout_flags;
+    if ((was ^ flags) & PAD_LAYOUT_F_BOTH_HANDS)
+        features_json_set("pad_layout_both_hands", flags & PAD_LAYOUT_F_BOTH_HANDS ? "true" : "false");
+    if ((was ^ flags) & PAD_LAYOUT_F_MIRROR)
+        features_json_set("pad_layout_mirror", flags & PAD_LAYOUT_F_MIRROR ? "true" : "false");
+    /* The table first: the shim may read between any two of these. */
+    shadow_control->pad_layout_flags = (uint8_t)flags;
+    shadow_control->pad_layout_id = (uint8_t)id;
+    return JS_UNDEFINED;
+}
+
+/* shadow_pad_layout_left(id) -> 16 sounds (1..16), bottom-left pad first, of a
+ * built-in layout; null for Custom. What a new Custom layout starts from. */
+static JSValue js_shadow_pad_layout_left(JSContext *ctx, JSValueConst this_val,
+                                         int argc, JSValueConst *argv) {
+    (void)this_val;
+    int id = 0;
+    if (argc < 1 || JS_ToInt32(ctx, &id, argv[0]) || id < 0 || id >= PAD_LAYOUT_CUSTOM) return JS_NULL;
+    JSValue arr = JS_NewArray(ctx);
+    for (int i = 0; i < PAD_LAYOUT_CELLS; i++)
+        JS_SetPropertyUint32(ctx, arr, (uint32_t)i, JS_NewInt32(ctx, PAD_LAYOUT_LEFT[id][i]));
+    return arr;
 }
 
 /* shadow_set_scene_pairs(flat32, active) -> bool
@@ -3845,6 +3908,8 @@ static void init_javascript(JSRuntime **prt, JSContext **pctx) {
     JS_SetPropertyStr(ctx, global_obj, "shadow_get_ui_flags", JS_NewCFunction(ctx, js_shadow_get_ui_flags, "shadow_get_ui_flags", 0));
     JS_SetPropertyStr(ctx, global_obj, "shadow_recall_quantize_set", JS_NewCFunction(ctx, js_shadow_recall_quantize_set, "shadow_recall_quantize_set", 1));
     JS_SetPropertyStr(ctx, global_obj, "shadow_scene_shift_vol_set", JS_NewCFunction(ctx, js_shadow_scene_shift_vol_set, "shadow_scene_shift_vol_set", 1));
+    JS_SetPropertyStr(ctx, global_obj, "shadow_pad_layout_set", JS_NewCFunction(ctx, js_shadow_pad_layout_set, "shadow_pad_layout_set", 3));
+    JS_SetPropertyStr(ctx, global_obj, "shadow_pad_layout_left", JS_NewCFunction(ctx, js_shadow_pad_layout_left, "shadow_pad_layout_left", 1));
     JS_SetPropertyStr(ctx, global_obj, "shadow_scene_pc_channel_set", JS_NewCFunction(ctx, js_shadow_scene_pc_channel_set, "shadow_scene_pc_channel_set", 1));
     JS_SetPropertyStr(ctx, global_obj, "shadow_set_scene_pairs", JS_NewCFunction(ctx, js_shadow_set_scene_pairs, "shadow_set_scene_pairs", 2));
     JS_SetPropertyStr(ctx, global_obj, "shadow_metronome_set", JS_NewCFunction(ctx, js_shadow_metronome_set, "shadow_metronome_set", 2));

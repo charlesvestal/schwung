@@ -272,6 +272,8 @@ import {
     drawShiftKnobOverlay,
     drawSetPageToast
 } from '/data/UserData/schwung/shared/sampler_overlay.mjs';
+import { createPadLayoutScreen, normalizePads, padsFromLeft, PAD_LAYOUT_IDS, PAD_LAYOUT_CUSTOM }
+    from '/data/UserData/schwung/shared/pad_layout_screen.mjs';
 import { drawStepMenuCard } from '/data/UserData/schwung/shared/step_menu_card.mjs';
 
 import {
@@ -558,6 +560,7 @@ const VIEWS = {
      */
     NOTICE: "notice",         // One-shot message screen: title, lines, dismiss
     CONNECT: "connect",       // Device address + QR for Schwung Manager
+    PAD_LAYOUT: "pad_layout", // The Custom finger-drumming layout (Edit Pads)
     EC4_SETUP: "ec4_setup",   // Install Schwung's setup onto a Faderfox EC4
     OVERTAKE_MENU: "overtakemenu",   // Overtake module selection menu
     OVERTAKE_MODULE: "overtakemodule", // Running an overtake module
@@ -12120,6 +12123,63 @@ function loadSceneShiftVol() {
     setSceneShiftVol(on);
 }
 
+/*
+ * FINGER-DRUMMING PADS for Move's Drum Racks (Global Settings -> Drum Pads).
+ * The shim plays them and lights them; this holds the choice, and `custom`
+ * (32 values, pad_layout_screen.mjs) is null until a Custom layout exists.
+ */
+const padLayout = { id: 0, both: false, mirror: false, custom: null };
+function setPadLayout(change) {
+    /* Custom begins as the layout in use, which is the one worth changing. */
+    if (change.id === PAD_LAYOUT_CUSTOM && !padLayout.custom && !change.custom) {
+        const left = typeof shadow_pad_layout_left === "function" ? shadow_pad_layout_left(padLayout.id) : null;
+        change.custom = padsFromLeft(left);
+    }
+    Object.assign(padLayout, change);
+    if (typeof shadow_pad_layout_set !== "function") return;
+    shadow_pad_layout_set(padLayout.id, (padLayout.both ? 1 : 0) | (padLayout.mirror ? 2 : 0),
+                          padLayout.custom);
+}
+function loadPadLayout() {
+    const next = { id: 0, both: false, mirror: false, custom: null };
+    try {
+        const raw = host_read_file("/data/UserData/schwung/config/features.json") || "";
+        const text = (key) => (new RegExp('"' + key + '"\\s*:\\s*"?([^",}\\n]*)').exec(raw) || [])[1];
+        next.id = Math.max(0, PAD_LAYOUT_IDS.indexOf(text("pad_layout")));
+        next.both = text("pad_layout_both_hands") === "true";
+        next.mirror = text("pad_layout_mirror") === "true";
+        const custom = text("pad_layout_custom");
+        if (custom) next.custom = normalizePads(custom.split(" ").map((v) => parseInt(v, 10)));
+    } catch (e) { debugLog("pad_layout read failed: " + e); }
+    setPadLayout(next);
+}
+
+let padLayoutReturnView = null;
+const padLayoutScreen = createPadLayoutScreen({
+    pads: () => padLayout.custom,
+    mirror: () => padLayout.mirror,
+    bothHands: () => padLayout.both,
+    changed: (list) => setPadLayout({ custom: list }),
+    announce: (text) => announce(text),
+});
+function enterPadLayout(returnView) {
+    padLayoutReturnView = returnView || VIEWS.SLOTS;
+    setView(VIEWS.PAD_LAYOUT);
+    padLayoutScreen.enter();
+    needsRedraw = true;
+}
+function exitPadLayout() {
+    const back = padLayoutReturnView || VIEWS.SLOTS;
+    padLayoutReturnView = null;
+    if (back === VIEWS.GLOBAL_SETTINGS) { enterGlobalSettings(); return; }
+    setView(back);
+    needsRedraw = true;
+}
+function drawPadLayout() {
+    clear_screen();
+    padLayoutScreen.draw({ fillRect: fill_rect, print, textWidth: text_width, drawFooter });
+}
+
 /* Restore from features.json and push the register down. Called once at
  * startup: the setting persists in the file, the register does not. */
 function loadRecallQuantize() {
@@ -15273,6 +15333,10 @@ function handleGlobalSettingsAction(key) {
         enterConnect(VIEWS.GLOBAL_SETTINGS);
         return;
     }
+    if (key === "edit_pads") {
+        enterPadLayout(VIEWS.GLOBAL_SETTINGS);
+        return;
+    }
     if (key === "ec4_setup") {
         enterEc4Setup(VIEWS.GLOBAL_SETTINGS);
         return;
@@ -17771,6 +17835,9 @@ function globalGridIoFor() {
                 return bit(sceneShiftVol);
             case "scene_pc_channel":
                 return String(scenePcChannel);
+            case "pad_layout":     return String(padLayout.id);
+            case "pad_both_hands": return bit(padLayout.both);
+            case "pad_mirror":     return bit(padLayout.mirror);
             case "metronome_mode":
                 return String(metronomeMode);
             case "metronome_level":
@@ -17794,6 +17861,7 @@ function globalGridIoFor() {
              * on a control that works. See GLOBAL_ROUTING's `js.stateless`. */
             case "connect":
             case "help":
+            case "edit_pads":
             case "ec4_setup":
                 return "0";
             }
@@ -17915,6 +17983,9 @@ function globalGridIoFor() {
             case "scene_pc_channel":
                 setScenePcChannel(parseInt(value, 10));
                 return;
+            case "pad_layout":     setPadLayout({ id: parseInt(value, 10) || 0 }); return;
+            case "pad_both_hands": setPadLayout({ both: on }); return;
+            case "pad_mirror":     setPadLayout({ mirror: on }); return;
             case "metronome_mode":
                 setMetronome(parseInt(value, 10) || 0, metronomeLevel);
                 return;
@@ -22887,7 +22958,9 @@ function reconcilePadBlock() {
             catch (e) { debugLog("claims_surface: onSurfaceClaimed threw: " + e); }
         }
     }
-    if (scenesOwnPads || (moduleSurface & SURFACE_CLAIM_BITS.pads)) {
+    /* Edit Pads reads the pads too: pressing one chooses it, and is silent. */
+    const editingPads = view === VIEWS.PAD_LAYOUT && onScreen;
+    if (scenesOwnPads || editingPads || (moduleSurface & SURFACE_CLAIM_BITS.pads)) {
         if (typeof host_pad_block === "function") host_pad_block(1);
         return;
     }
@@ -24560,6 +24633,9 @@ function handleJog(delta, shift = isShiftHeld()) {
         case VIEWS.SURFACE_LAYOUT:
             surfaceLayoutJog(delta);
             break;
+        case VIEWS.PAD_LAYOUT:
+            padLayoutScreen.turn(delta);
+            break;
         case VIEWS.FX_BUS_PICKER: {
             selectedFxBusRow = Math.max(0, Math.min(FX_BUSES.length - 1,
                                                     selectedFxBusRow + delta));
@@ -25524,6 +25600,10 @@ function handleSelect() {
         case VIEWS.CONNECT:
             exitConnect();
             break;
+        case VIEWS.PAD_LAYOUT:
+            padLayoutScreen.click();
+            needsRedraw = true;
+            break;
         case VIEWS.EC4_SETUP:
             ec4SetupClick();
             break;
@@ -26348,6 +26428,9 @@ function handleBack() {
             break;
         case VIEWS.CONNECT:
             exitConnect();
+            break;
+        case VIEWS.PAD_LAYOUT:
+            exitPadLayout();
             break;
         case VIEWS.EC4_SETUP:
             exitEc4Setup();
@@ -29196,6 +29279,7 @@ globalThis.init = function() {
     try { loadRecallQuantize(); } catch (e) { debugLog("recall_quantize load failed: " + e); }
     try { loadSceneShiftVol(); } catch (e) { debugLog("scene_shift_vol load failed: " + e); }
     try { loadScenePcChannel(); } catch (e) { debugLog("scene_pc_channel load failed: " + e); }
+    try { loadPadLayout(); } catch (e) { debugLog("pad_layout load failed: " + e); }
     try { loadSaveStems(); } catch (e) { debugLog("save_stems load failed: " + e); }
     try { loadMetronome(); } catch (e) { debugLog("metronome load failed: " + e); }
     try { loadSpeakerEq(); } catch (e) { debugLog("speaker_eq load failed: " + e); }
@@ -29400,6 +29484,7 @@ function dispatchCoRunDraw() {
         case VIEWS.FILE_FLAT:            drawFileFlat(); break;
         case VIEWS.NOTICE:               drawNotice(); break;
         case VIEWS.CONNECT:              drawConnect(); break;
+        case VIEWS.PAD_LAYOUT:           drawPadLayout(); break;
         case VIEWS.EC4_SETUP:            drawEc4Setup(); break;
         case VIEWS.FILEPATH_BROWSER:     drawFilepathBrowser(); break;
         default:
@@ -31036,6 +31121,9 @@ globalThis.tick = function() {
         case VIEWS.CONNECT:
             drawConnect();
             break;
+        case VIEWS.PAD_LAYOUT:
+            drawPadLayout();
+            break;
         case VIEWS.EC4_SETUP:
             drawEc4Setup();
             break;
@@ -31407,6 +31495,7 @@ globalThis.onMidiMessageInternal = function(data) {
 
     /* SCENES: the Scenes screen, and Delete while a scene is armed. */
     if (scenesHandleMidi(status, d1, d2)) { needsRedraw = true; return; }
+    if (view === VIEWS.PAD_LAYOUT && padLayoutScreen.onMidi(status, d1, d2)) { needsRedraw = true; return; }
 
     /* In co-run the outer view is OVERTAKE_MODULE; the canvas is the active
      * co-run overlay when coRunView === CANVAS. Steal jog-click/Back to close it

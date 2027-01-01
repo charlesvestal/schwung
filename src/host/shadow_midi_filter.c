@@ -85,3 +85,23 @@ int shadow_midi_in_compact(uint8_t *midi_in)
 
     return w / SHADOW_MIDI_IN_STRIDE;
 }
+
+int shadow_midi_in_order_times(uint8_t *midi_in)
+{
+    if (!midi_in) return 0;
+
+    uint32_t prev = 0;
+    int moved = 0;
+    for (int j = 0; j < SHADOW_MIDI_IN_BYTES; j += SHADOW_MIDI_IN_STRIDE) {
+        if (shadow_midi_in_slot_empty(&midi_in[j])) break;
+        uint32_t t;
+        memcpy(&t, &midi_in[j + 4], sizeof t);
+        if (prev != 0 && (t == 0 || (int32_t)(t - prev) < 0)) {
+            memcpy(&midi_in[j + 4], &prev, sizeof prev);
+            moved++;
+        } else {
+            prev = t;
+        }
+    }
+    return moved;
+}

@@ -523,6 +523,14 @@ static void lane_trace_tick(void)
  * dead, and arming a flag after the fact means asking them to reproduce it. */
 static void step_tap_tick(void)
 {
+    static int last_retimed;
+    const int retimed = shim_midi_in_retimed;
+    if (retimed != last_retimed) {
+        char line[96];
+        snprintf(line, sizeof(line), "midi-in: %d event(s) kept from running back in time", retimed);
+        LOG_DEBUG("shim", line);
+        last_retimed = retimed;
+    }
     static int last_press, last_rel;
     const int press = shim_step_press_seen, rel = shim_step_release_seen;
     if (press == last_press && rel == last_rel) return;

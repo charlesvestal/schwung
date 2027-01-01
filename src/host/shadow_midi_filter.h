@@ -57,4 +57,16 @@ int shadow_midi_in_slot_empty(const uint8_t *slot);
  * SPI-callback safe: bounded loop, no allocation, I/O or locks. */
 int shadow_midi_in_compact(uint8_t *midi_in);
 
+/* Make the times of a dense MIDI_IN never run backwards: an event earlier
+ * than the one before it gets that one's time. Returns how many it moved.
+ *
+ * MOVE ABORTS on a step back in time (ASSERT '!maybeNewTime || maybeNewTime >
+ * moTime', ProcessEventsStepper.hpp): equal times are one group, an earlier
+ * one is fatal. Schwung's own events carry no timestamp, i.e. zero, and are
+ * appended behind the hardware's, which is exactly that step back.
+ *
+ * Call once, after the LAST writer of MIDI_IN. Hardware times may wrap, so
+ * they are compared as a signed distance. SPI-callback safe. */
+int shadow_midi_in_order_times(uint8_t *midi_in);
+
 #endif /* SHADOW_MIDI_FILTER_H */
