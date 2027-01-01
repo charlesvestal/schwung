@@ -3459,6 +3459,19 @@
       "default_branch": "master",
       "asset_name": "forgie-module.tar.gz",
       "min_host_version": "1.3.0"
+    },
+    {
+      "id": "controlxt",
+      "name": "ControlXt",
+      "description": "Move's own Control Live mode, improved: a Mix page with volume, pan and sends, and pages for 18 of Live's devices with their envelopes, filters and curves drawn. Runs as its own session: Move's software closes, and comes back when you quit. A fork of dAVEBOx SA",
+      "author": "Sylvain Prudent (fork of dAVEBOx SA by legsmechanical)",
+      "component_type": "tool",
+      "subcategory": "performance",
+      "github_repo": "syl8o/controlxt",
+      "default_branch": "main",
+      "asset_name": "controlxt-module.tar.gz",
+      "min_host_version": "1.7.3",
+      "requires": "Ableton Live 13 beta and the ControlXt remote script: download ControlXt-remote-script.zip from github.com/syl8o/controlxt/releases"
     }
   ]
 }
