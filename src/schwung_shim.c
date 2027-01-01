@@ -92,6 +92,7 @@ volatile int g_align_capture_slot = 0;
 #include "host/shadow_overlay.h"
 #include "host/shadow_pin_scanner.h"
 #include "host/shadow_led_queue.h"
+#include "host/pad_layout_shim.h"
 #include "host/shadow_state.h"
 #include "host/shadow_xmos_audio.h"
 #include "host/xmos_resend.h"
@@ -4463,6 +4464,9 @@ static void init_shadow_shm(void)
         shadow_control->suspend_overtake = 0;
         shadow_control->pad_block        = 0;
         shadow_control->pad_observe      = 0;
+        /* Move's own pads until shadow_ui restates the saved layout. */
+        shadow_control->pad_layout_id    = 0;
+        shadow_control->pad_layout_flags = 0;
         shadow_control->selected_slot    = 0;
         shadow_control->skip_led_clear   = 0;
         shadow_control->overtake_suppress_sysex = 0;
@@ -7993,6 +7997,8 @@ pre_done:
      * and POSThw changed during the ioctl.
      *
      * Add a MIDI_OUT writer after this call and the log will exonerate it. */
+    /* Last look at the pads, for the same reason. */
+    pad_layout_leds_final(shadow + MIDI_OUT_OFFSET, HW_MIDI_OUT_SIZE);
     /* The device view reads LEDs here for the same reason: this is what the
      * XMOS receives, Move's writes and Schwung's merged. */
     if (surface_live_shm)
@@ -8382,6 +8388,8 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
     if (surface_live_shm && hw)
         surface_live_scan_in(surface_live_shm, &surface_live_writer,
                              hw + MIDI_IN_OFFSET, SHADOW_MIDI_IN_BYTES);
+
+    if (hw) pad_layout_scan_raw(hw + MIDI_IN_OFFSET, SHADOW_MIDI_IN_BYTES);
 
     /* SPI frame telemetry from the kernel's own counters. One aligned 8-byte
      * load of the transfer time ablspi already stamped at the end of the page
@@ -10808,10 +10816,12 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
                  * ordinary note, so by the time one reaches a module its status,
                  * channel, note and source are identical to a sequenced note
                  * (measured on device). This is the raw pad number, which a
-                 * sequencer cannot produce. */
+                 * sequencer cannot produce. With a finger-drumming layout it is
+                 * the pad whose SOUND was struck, not the one under the finger. */
                 if (shadow_control && shadow_control->pad_observe &&
                     d1 >= 68 && d1 <= 99 && shadow_ui_midi_shm) {
-                    shadow_ui_midi_publish((type == 0x90) ? 0x09 : 0x08, status, d1, d2);
+                    const uint8_t pad = pad_layout_observed(shadow_control, d1, type == 0x90 && d2 > 0);
+                    shadow_ui_midi_publish((type == 0x90) ? 0x09 : 0x08, status, pad, d2);
                 }
 
                 /* Forward STEP notes (16-31) to the shadow UI while it is
@@ -11047,6 +11057,13 @@ static void shim_post_transfer(void *ctx, uint8_t *shadow, const uint8_t *hw, in
 
     if (global_mmap_addr)
         shadow_midi_in_compact(global_mmap_addr + MIDI_IN_OFFSET);
+
+    /* The finger-drumming layout, AFTER every Schwung reader (they want the
+     * pad the finger is on) and after the compaction (it may add a release).
+     * From here on a Drum Rack pad is the one Move should play. */
+    if (global_mmap_addr)
+        pad_layout_rewrite_in(shadow_control, global_mmap_addr + MIDI_IN_OFFSET,
+                              SHADOW_MIDI_IN_BYTES);
 
     /* === POST-IOCTL: INJECT KNOB RELEASE EVENTS ===
      * When toggling shadow mode, inject note-off events for knob touches

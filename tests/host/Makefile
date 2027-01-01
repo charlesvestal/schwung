@@ -51,6 +51,8 @@ retest:
 BUILD_DIR = ../../build/tests/host
 
 TARGETS = $(BUILD_DIR)/test_clip_state \
+	$(BUILD_DIR)/test_pad_layout \
+	$(BUILD_DIR)/test_pad_layout_shim \
 	$(BUILD_DIR)/test_surface_live \
 	$(BUILD_DIR)/test_audio_live \
 	$(BUILD_DIR)/test_move_model \
@@ -186,7 +188,7 @@ $(BUILD_DIR)/%: %.c | $(BUILD_DIR)
 
 # shadow_led_queue.c decodes clip state from the scan, so it now needs
 # clip_state.c and the two transport globals (see stub_transport_globals.c).
-$(BUILD_DIR)/test_overtake_native_led_repaint: test_overtake_native_led_repaint.c ../../src/host/shadow_led_queue.c ../../src/host/clip_state.c stub_transport_globals.c | $(BUILD_DIR)
+$(BUILD_DIR)/test_overtake_native_led_repaint: test_overtake_native_led_repaint.c ../../src/host/pad_layout_shim.c ../../src/host/shadow_led_queue.c ../../src/host/clip_state.c stub_transport_globals.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(DEPFLAGS) -D_POSIX_C_SOURCE=200809L $(INCLUDES) $(filter %.c,$^) -o $@ $(LDFLAGS)
 
 $(BUILD_DIR)/test_overtake_midi_route: test_overtake_midi_route.c ../../src/host/shadow_overtake_midi.c ../../src/host/shadow_midi_filter.c | $(BUILD_DIR)
@@ -391,8 +393,14 @@ $(BUILD_DIR)/test_clip_state: test_clip_state.c ../../src/host/clip_state.c | $(
 $(BUILD_DIR)/test_move_model: test_move_model.c ../../src/host/move_model.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -DMOVE_MODEL_PURE_ONLY $(DEPFLAGS) $(INCLUDES) -o $@ test_move_model.c ../../src/host/move_model.c -lm
 
-$(BUILD_DIR)/test_move_model_sync: test_move_model_sync.c ../../src/host/move_model_sync.c ../../src/host/edit_follow.c ../../src/host/edit_gesture.c ../../src/host/undo_timeline.c ../../src/host/move_info.c | $(BUILD_DIR)
-	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMOVE_INFO_SHM_PATH='"$(BUILD_DIR)/move_info_sync_test.shm"' -o $@ test_move_model_sync.c ../../src/host/move_model_sync.c ../../src/host/edit_follow.c ../../src/host/edit_gesture.c ../../src/host/undo_timeline.c ../../src/host/move_info.c -lm -lpthread
+$(BUILD_DIR)/test_move_model_sync: test_move_model_sync.c ../../src/host/pad_layout_shim.c ../../src/host/move_model_sync.c ../../src/host/edit_follow.c ../../src/host/edit_gesture.c ../../src/host/undo_timeline.c ../../src/host/move_info.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -DMOVE_INFO_SHM_PATH='"$(BUILD_DIR)/move_info_sync_test.shm"' -o $@ test_move_model_sync.c ../../src/host/pad_layout_shim.c ../../src/host/move_model_sync.c ../../src/host/edit_follow.c ../../src/host/edit_gesture.c ../../src/host/undo_timeline.c ../../src/host/move_info.c -lm -lpthread
+
+$(BUILD_DIR)/test_pad_layout: test_pad_layout.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -o $@ test_pad_layout.c
+
+$(BUILD_DIR)/test_pad_layout_shim: test_pad_layout_shim.c ../../src/host/pad_layout_shim.c | $(BUILD_DIR)
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -o $@ test_pad_layout_shim.c ../../src/host/pad_layout_shim.c
 
 $(BUILD_DIR)/test_undo_timeline: test_undo_timeline.c ../../src/host/undo_timeline.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -o $@ test_undo_timeline.c ../../src/host/undo_timeline.c

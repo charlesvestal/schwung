@@ -4,6 +4,7 @@
 #include <string.h>
 #include <time.h>
 #include "shadow_led_queue.h"
+#include "pad_layout_shim.h"
 #include "unified_log.h"
 #include "clip_state.h"
 #include "rec_arm.h"
@@ -491,6 +492,13 @@ void shadow_clear_move_leds_if_overtake(void) {
     /* AFTER the scan, so the cache is this frame's, and only outside overtake,
      * which owns the whole surface and runs its own snapshot/restore. */
     if (!cur_overtake) service_knob_led_restore(ctrl);
+
+    /* Finger-drumming layouts: Move's pad lights go where its sounds went.
+     * After the scan, so its cache keeps Move's view; before the Scenes
+     * strip, which would hide writes from the layout's own. */
+    pad_layout_leds_out(ctrl, midi_out, HW_MIDI_OUT_SIZE,
+                        !cur_overtake && ctrl && ctrl->display_mode &&
+                        (ctrl->scene_surface & SCENE_SURF_PADS));
 
     /* WHAT THE SCENES SCREEN HAS TAKEN (shadow_control_t.scene_surface):
      * Move keeps repainting pads and steps -- a playing clip, the step

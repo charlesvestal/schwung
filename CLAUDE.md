@@ -1637,6 +1637,16 @@ Shift+Capture saves last 30 s. Same source as sampler. Output: `Samples/Schwung/
   against its file; one that is not confirmed is held from autosave while it
   still carries the outgoing modules (`slotRestoreHolds`).
 
+### Drum Pads (finger-drumming layouts) — `docs/SHADOW_UI.md`
+
+- **The layout rewrites the pad number in Move's mailbox**, after the
+  compaction and before the synthetic presses. Move only ever sees its own
+  sixteen Drum Rack pads; Schwung's readers above it see the finger.
+- **Only on a Drum Rack in Note view**, and unknown counts as no.
+- **A release goes where its press went**, whatever changed in between.
+- **The LED caches stay in Move's pad numbers**; only the hardware frame is laid
+  out. Do not "fix" a cache reader to the new positions.
+
 ### Snapshot / recall — `docs/SHADOW_UI.md`
 
 Shift+Copy snapshots all 4 slots + 8 Master FX, Shift+Delete puts it back.

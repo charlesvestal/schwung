@@ -83,7 +83,8 @@
 #define HW_MIDI_OUT_SIZE    80
 #define DISPLAY_BUFFER_SIZE 1024  /* 128x64 @ 1bpp = 1024 bytes */
 /*
- * The control segment. 256 bytes for a struct that currently uses ~85.
+ * The control segment. 512 bytes for a struct that uses ~270 (256 until the
+ * pad layout's 32-pad table outgrew it).
  *
  * It was 84 — not a designed size, just wherever the struct happened to end
  * after the corun masks were widened, with a `==` assert that had to be bumped
@@ -111,7 +112,7 @@
 #define LANES_DRIVING_PUBLISH_FRAMES 16
 /* `held_step` when no single step is held. Unsigned, so not -1. */
 #define SHADOW_HELD_STEP_NONE 0xFF
-#define CONTROL_BUFFER_SIZE 256
+#define CONTROL_BUFFER_SIZE 512
 #define SHADOW_UI_BUFFER_SIZE     512
 /* The param segment: SHADOW_PARAM_VALUE_LEN plus shadow_param_t's header,
  * rounded up to a page with room to spare. A container with headroom, like
@@ -860,6 +861,14 @@ typedef struct shadow_control_t {
      * 4-track set. The shim writes it; shadow_ui reads it to map a Track
      * button to a slot. APPENDED, for the reason stated on pad_observe. */
     volatile uint8_t track_window;
+    /* FINGER-DRUMMING PAD LAYOUT for Move's Drum Racks (pad_layout.h; Global
+     * Settings -> Drum Pads). shadow_ui writes all three, the shim reads them
+     * every frame: which layout (PAD_LAYOUT_*), PAD_LAYOUT_F_*, and the
+     * Custom layout's sound per pad. All zero = Move's own pads.
+     * APPENDED, for the reason stated on pad_observe. */
+    volatile uint8_t pad_layout_id;
+    volatile uint8_t pad_layout_flags;
+    volatile uint8_t pad_layout_custom[32];
 } shadow_control_t;
 
 #define SM_CELL_EMPTY 255
@@ -1498,7 +1507,7 @@ typedef char test_stream_size_check[(sizeof(test_stream_shm_t) == 16 + TEST_STRE
  * deployed consumer's attach fail against the smaller segment.
  */
 typedef char shadow_control_size_check[(sizeof(shadow_control_t) <= CONTROL_BUFFER_SIZE) ? 1 : -1];
-typedef char shadow_control_floor_check[(CONTROL_BUFFER_SIZE >= 256) ? 1 : -1];
+typedef char shadow_control_floor_check[(CONTROL_BUFFER_SIZE >= 512) ? 1 : -1];
 typedef char shadow_ui_state_size_check[(sizeof(shadow_ui_state_t) <= SHADOW_UI_BUFFER_SIZE) ? 1 : -1];
 typedef char shadow_param_size_check[(sizeof(shadow_param_t) <= SHADOW_PARAM_BUFFER_SIZE) ? 1 : -1];
 typedef char shadow_screenreader_size_check[(sizeof(shadow_screenreader_t) <= SHADOW_SCREENREADER_BUFFER_SIZE) ? 1 : -1];

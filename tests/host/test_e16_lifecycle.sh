@@ -193,7 +193,7 @@ function recorder() {
   const plan = planPages(Object.assign({ paginate: false }, buildGlobalSettingsContract()));
   eq("the page list is unchanged",
      plan.pages.map((x) => x.name),
-     ["Display", "Audio", "Screen Reader", "Set Pages", "Shortcuts", "Surfaces", "System"]);
+     ["Display", "Audio", "Screen Reader", "Set Pages", "Shortcuts", "Drum Pads", "Surfaces", "System"]);
 }
 
 /* ---- 8. the host actually calls it ------------------------------------ */

@@ -9,6 +9,7 @@
 #include "move_model.h"
 #include "edit_follow.h"
 #include "step_menu_glue.h"
+#include "pad_layout_shim.h"
 #include "edit_gesture.h"
 #include "undo_timeline.h"
 #include "lane_edit.h"
@@ -658,6 +659,9 @@ static void on_tick(const move_model_t *now)
     /* Modules' view of the set (move_info.h), from every published walk --
      * ahead of the active gate, which is about Schwung's own following. */
     move_info_publish(now, 1);
+    pad_layout_set_drum_track(now && now->valid && now->selected_track >= 0 &&
+                              now->selected_track < MM_MAX_TRACKS
+                              ? now->track[now->selected_track].drum_rack : -1);
     if (!atomic_load_explicit(&g_active, memory_order_relaxed)) return;
     ef_notes_t nn, pn;
     drain_intents();

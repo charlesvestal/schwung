@@ -61,8 +61,8 @@ const (
 	offShadowUITrigger = 57 // uint8 — 0=long_press, 1=shift_vol, 2=both; the shim reads it live
 	offMidiIndicator   = 65 // uint8 — "Show MIDI"; the shim reads it live
 	// The mapping is capped here, not sized to the struct: CONTROL_BUFFER_SIZE
-	// is 256 for a struct that uses ~86, and mapping the declared cap means a
-	// field appended later needs only its offset added above. The ACTUAL length
+	// is 512 and every field used here lies in the first 256, so a field
+	// appended within those needs only its offset added above. The ACTUAL length
 	// mapped is min(this, the segment on disk) — see OpenShmConfig. A segment
 	// left by an older shim is SHORTER, and touching the tail of a mapping past
 	// EOF is SIGBUS, not a zero.

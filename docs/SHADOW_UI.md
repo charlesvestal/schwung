@@ -232,7 +232,7 @@ injection and the surviving escape hatches.
 
 The byte rides in `shadow_control_t.stay_in_shadow`, appended at the end of the
 struct and read live so the toggle takes effect on the next tap. Appending is
-free only because `CONTROL_BUFFER_SIZE` is 256 for a struct that uses ~86 —
+free only because `CONTROL_BUFFER_SIZE` is 512 for a struct that uses ~270 —
 before that the `==` assert on an exactly-sized segment made growth read as
 forbidden. The schwung-manager reads the same byte by RAW OFFSET, so
 `tests/host/test_stay_in_shadow.sh` compiles an `offsetof` probe and compares it
@@ -2063,6 +2063,56 @@ Limits: 64 locked pairs per scope, counted across all 32 snapshots; a swapped
 module's locks go DORMANT (kept, not applied); a send-bus reorder does not
 re-aim bus locks (their module check keeps them off the wrong module); an LFO
 and a scene on the same Master FX param fight.
+
+### Drum Pads: a finger-drumming layout is a rewrite of Move's own pads
+
+**What it does** (Global Settings -> Drum Pads, default off). Move plays a Drum
+Rack from its left 4x4, in the rack's order, and leaves the right 4x4 dark. A
+LAYOUT says which sound each pad plays; **Both Hands** gives the right 4x4 the
+same sounds; **Mirror** turns them round so both hands play alike; **Edit Pads**
+(shown for Custom) sets every pad by hand.
+
+| Layout | Bottom row, from the left | For |
+|--------|---------------------------|-----|
+| Move | 1 2 3 4 | the rack's own order; with Both Hands, twice |
+| MPC | 1 3 7 11 | kick, snare, hat, open hat along the edge |
+| Families | 1 6 10 15 | kick and toms, snares, hats, cymbals: a row each |
+| Centre | 10 2 4 15 | kick and snare in the middle |
+| Two Hands | 9 8 1 3 | made for Mirror: the beat where the hands meet |
+
+Numbers are the rack's pads, 1 = bottom left. The names fit a kit in the usual
+General MIDI order (1 kick, 3 snare, 7 closed hat, 11 open hat); a kit in
+another order lands elsewhere, which is what Custom is for.
+
+**Move only ever sees its own sixteen pads.** `pad_layout_rewrite_in()` swaps
+the pad number in Move's mailbox, so kits, clips, recordings, step editing,
+Shift/Mute/Copy/Delete + pad and the echo that feeds the slots all work
+unchanged. It runs AFTER the compaction and before the synthetic presses: every
+Schwung reader above it wants the pad the finger is on, and every injection
+below it already speaks Move's pads (a zero timestamp passes untouched).
+
+**When it applies:** no overtake tool, `move_ui_mode` is Note, and the live song
+model says the selected track holds a Drum Rack. Unknown counts as no -- an
+unmapped drum pad is a surprise, a remapped clip or Set is a wrong launch. So on
+a firmware the model cannot read, the feature is simply off. 16 Pitches keeps
+the right half: nothing announces it, but Move lights that half then and leaves
+it dark otherwise.
+
+**A release follows its press, not the layout.** The target is latched per pad,
+because the layout, the track and the view can all change under a held finger.
+Two fingers on one sound send a release between the presses (hardware cannot
+press a pad twice) and Move's pad comes up with the LAST finger.
+
+**The LED caches stay in Move's pad numbers** -- the step menu finds the
+selected sound that way. Only the hardware sees the layout:
+`pad_layout_leds_out()` takes Move's pad writes out of MIDI_OUT and paints each
+pad from the Move pad it plays; `pad_layout_leds_final()` looks at the finished
+frame and repaints any pad another screen wrote. `pad_observe` reports the pad
+whose sound was struck, not the finger.
+
+Files: `src/host/pad_layout.h` (layouts and press rules, pure),
+`src/host/pad_layout_shim.c`, `src/shared/pad_layout_screen.mjs` (Edit Pads).
+Tests: `test_pad_layout`, `test_pad_layout_shim`, `test_pad_layout_ui.sh`.
 
 ### `Clear Lanes`, and the one read a refusal is allowed to cost
 

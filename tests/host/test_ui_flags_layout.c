@@ -104,7 +104,7 @@ int main(void) {
      *    consumer maps CONTROL_BUFFER_SIZE, and shadow_shm_map refuses an
      *    attach to a segment smaller than requested. */
     assert(sizeof(shadow_control_t) <= CONTROL_BUFFER_SIZE);
-    assert(CONTROL_BUFFER_SIZE >= 256);
+    assert(CONTROL_BUFFER_SIZE >= 512);
     assert(sizeof(shadow_control_t) < CONTROL_BUFFER_SIZE);   /* room to grow */
 
     printf("PASS test_ui_flags_layout (control=%zu of %d bytes, %zu spare)\n",
