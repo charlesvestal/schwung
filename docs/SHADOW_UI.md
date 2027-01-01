@@ -2094,9 +2094,9 @@ below it already speaks Move's pads (a zero timestamp passes untouched).
 **When it applies:** no overtake tool, `move_ui_mode` is Note, and the live song
 model says the selected track holds a Drum Rack. Unknown counts as no -- an
 unmapped drum pad is a surprise, a remapped clip or Set is a wrong launch. So on
-a firmware the model cannot read, the feature is simply off. 16 Pitches keeps
-the right half: nothing announces it, but Move lights that half then and leaves
-it dark otherwise.
+a firmware the model cannot read, the feature is simply off. Both
+Hands wins over 16 Pitches (Shift + Step 8), which Move remembers per track:
+with it on, a track's pitches are hidden; with it off, the right half is Move's.
 
 **A release follows its press, not the layout.** The target is latched per pad,
 because the layout, the track and the view can all change under a held finger.

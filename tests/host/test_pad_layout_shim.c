@@ -75,13 +75,16 @@ static void test_switching_repaints(void)
     c.pad_layout_id = 0; c.pad_layout_flags = 0; settle();
     for (int p = 0; p < 32; p++) CHECK(hw[p][1] == (p % 8 < 4 ? 10 + p / 8 * 4 + p % 8 + 1 : 0), "off again, pad %d", p);
 }
-static void test_sixteen_pitches_takes_the_right_half(void)
+/* Seen on hardware: a track with 16 Pitches on kept the right half melodic. */
+static void test_both_hands_wins_over_sixteen_pitches(void)
 {
-    start(PAD_LAYOUT_MPC, 1); move_paints(); settle();
-    move_lights(72, 0x90, 40); frame(); settle();
-    CHECK(hw[4][1] == 40 && !hw[5][1], "Move's own right half");
-    CHECK(press(73) == 73 && press(69) == 70, "right is Move's, left stays");
-    move_lights(72, 0x90, 0); frame(); settle(); CHECK(laid_out(PAD_LAYOUT_MPC, 1), "and back");
+    start(PAD_LAYOUT_MPC, 1); move_paints();
+    for (int p = 4; p < 8; p++) move_lights(68 + p, 0x90, 123);
+    frame(); settle();
+    CHECK(laid_out(PAD_LAYOUT_MPC, 1), "drums lit on both halves");
+    CHECK(press(73) == 70, "the right snare is the snare");
+    c.pad_layout_flags = 0; settle();
+    CHECK(hw[4][1] == 123 && press(73) == 73 && press(69) == 70, "Both Hands off: Move's pitches are back");
 }
 static void test_a_screen_puts_moves_picture_back(void)
 {
@@ -128,7 +131,7 @@ static void test_rgb(void)
 int main(void)
 {
     test_only_on_a_drum_rack_in_note_view(); test_lights_follow_the_sounds(); test_switching_repaints();
-    test_sixteen_pitches_takes_the_right_half(); test_a_screen_puts_moves_picture_back(); test_a_module_learns_the_sound_not_the_finger();
+    test_both_hands_wins_over_sixteen_pitches(); test_a_screen_puts_moves_picture_back(); test_a_module_learns_the_sound_not_the_finger();
     test_off_changes_nothing(); test_rgb();
     if (fails) { printf("%d failed\n", fails); return 1; }
     puts("PASS test_pad_layout_shim"); return 0;

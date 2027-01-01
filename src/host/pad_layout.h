@@ -2,7 +2,7 @@
  * pad_layout.h -- finger-drumming layouts for Move's Drum Rack pads.
  *
  * Move plays a Drum Rack from the left 4x4 of its pads, in the rack's own
- * order, and leaves the right 4x4 dark (or gives it to 16 Pitches). This file
+ * order, and leaves the right 4x4 dark (or plays 16 Pitches there). This file
  * puts the sounds where a finger drummer wants them and, with Both Hands,
  * under the right hand as well.
  *

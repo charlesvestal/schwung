@@ -9,9 +9,10 @@
  * no: an unmapped drum pad is a surprise, a remapped clip or Set is a wrong
  * launch. So on a firmware the model cannot read, this feature is simply off.
  *
- * 16 PITCHES (Shift + Step 8) gives the right half to Move. Nothing announces
- * it, but Move lights the right half then and leaves it dark otherwise, so a
- * right pad lit by Move hands that half back. The left half stays laid out.
+ * 16 PITCHES (Shift + Step 8) is Move's own use of the right half, remembered
+ * per track. BOTH HANDS WINS over it: the setting says the right half plays
+ * the drums, and a track that happens to have 16 Pitches on must not be the
+ * exception. With Both Hands off the right half is Move's, 16 Pitches included.
  *
  * THE LIGHTS. Everything Schwung caches about Move's LEDs stays in MOVE'S pad
  * numbers, which is what its readers want (the step menu finds the selected
@@ -70,18 +71,13 @@ void pad_layout_reset(void)
     memset(g_shown, 0, sizeof g_shown);
 }
 
-static int lit(const light_t *l) { return l->rgb || l->value > 0; }
-
 /* The map in force this frame, or NULL for Move's own pads. Rebuilt every
  * time: 32 table reads cost less than keeping a cached copy honest. */
 static const uint8_t *map_now(const shadow_control_t *c, uint8_t map[PAD_LAYOUT_PADS])
 {
     if (!c || c->overtake_mode || c->move_ui_mode != MOVE_UI_MODE_NOTE) return NULL;
     if (atomic_load_explicit(&g_drum_track, memory_order_relaxed) != 1) return NULL;
-    uint8_t flags = c->pad_layout_flags;
-    for (int p = 0; p < PAD_LAYOUT_PADS; p++)
-        if (p % 8 > 3 && lit(&g_move[p])) { flags &= (uint8_t)~PAD_LAYOUT_F_BOTH_HANDS; break; }
-    return pad_layout_build(map, c->pad_layout_id, flags, c->pad_layout_custom) ? map : NULL;
+    return pad_layout_build(map, c->pad_layout_id, c->pad_layout_flags, c->pad_layout_custom) ? map : NULL;
 }
 
 void pad_layout_scan_raw(const uint8_t *in, int bytes)
